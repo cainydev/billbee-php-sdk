@@ -1,126 +1,117 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BillbeeDe\BillbeeAPI\Endpoint;
 
-use BillbeeDe\BillbeeAPI\ClientInterface;
-use BillbeeDe\BillbeeAPI\Exception\ConnectionException;
-use BillbeeDe\BillbeeAPI\Exception\QuotaExceededException;
+use BillbeeDe\BillbeeAPI\Http\ApiClient;
+use BillbeeDe\BillbeeAPI\Model\Category;
 use BillbeeDe\BillbeeAPI\Model\Product;
 use BillbeeDe\BillbeeAPI\Model\Stock;
 use BillbeeDe\BillbeeAPI\Model\StockCode;
-use BillbeeDe\BillbeeAPI\Response\AcknowledgeResponse;
-use BillbeeDe\BillbeeAPI\Response\GetProductsResponse;
-use BillbeeDe\BillbeeAPI\Response\GetProductResponse;
-use BillbeeDe\BillbeeAPI\Response\GetCategoriesResponse;
-use BillbeeDe\BillbeeAPI\Response\GetPatchableFieldsResponse;
-use BillbeeDe\BillbeeAPI\Response\UpdateStockResponse;
-use BillbeeDe\BillbeeAPI\Response\UpdateStocksResponse;
-use DateTimeInterface;
+use BillbeeDe\BillbeeAPI\Model\StockUpdateResult;
+use BillbeeDe\BillbeeAPI\Query\ProductQuery;
+use BillbeeDe\BillbeeAPI\Response\BillbeeResponse;
 use BillbeeDe\BillbeeAPI\Type\ProductLookupBy;
+use Generator;
 
-readonly class ProductsEndpoint
+final readonly class ProductsEndpoint
 {
     public function __construct(
-        private ClientInterface $client,
+        private ApiClient $client,
     ) {
     }
 
     /**
-     * @throws ConnectionException|QuotaExceededException
+     * @return BillbeeResponse<Product>
      */
-    public function getProducts(int $page = 1, int $pageSize = 50, ?DateTimeInterface $minCreatedAt = null): GetProductsResponse
+    public function getProducts(?ProductQuery $query = null): BillbeeResponse
     {
-        $query = [
-            'page' => max(1, $page),
-            'pageSize' => max(1, $pageSize),
-        ];
-        if ($minCreatedAt) {
-            $query['minCreatedAt'] = $minCreatedAt->format('c');
-        }
-        return $this->client->get('products', GetProductsResponse::class, $query);
+        return $this->client->getList('products', Product::class, ($query ?? new ProductQuery())->toArray());
     }
 
     /**
-     * @throws ConnectionException|QuotaExceededException
+     * @return Generator<int, Product>
      */
-    public function getProduct(int|string $productId, ProductLookupBy $lookupBy = ProductLookupBy::ID): GetProductResponse
+    public function allProducts(?ProductQuery $query = null): Generator
+    {
+        $query ??= new ProductQuery();
+
+        return $this->client->paginate('products', Product::class, $query->toArray(), $query->getPageSize());
+    }
+
+    /**
+     * @return BillbeeResponse<Product>
+     */
+    public function getProduct(int|string $productId, ProductLookupBy $lookupBy = ProductLookupBy::ID): BillbeeResponse
     {
         return $this->client->get(
-            "products/$productId",
-            GetProductResponse::class,
-            ['lookupBy' => $lookupBy],
+            'products/' . rawurlencode((string) $productId),
+            Product::class,
+            ['lookupBy' => $lookupBy->value],
         );
     }
 
     /**
-     * @throws ConnectionException|QuotaExceededException
+     * @return BillbeeResponse<Category>
      */
-    public function getCategories(): GetCategoriesResponse
+    public function getCategories(): BillbeeResponse
     {
-        return $this->client->get('products/category', GetCategoriesResponse::class);
+        return $this->client->getList('products/category', Category::class);
     }
 
     /**
-     * @throws ConnectionException|QuotaExceededException
+     * @return BillbeeResponse<string>
      */
-    public function getPatchableProductFields(): GetPatchableFieldsResponse
+    public function getPatchableProductFields(): BillbeeResponse
     {
-        return $this->client->get('products/PatchableFields', GetPatchableFieldsResponse::class);
+        return $this->client->getStringList('products/PatchableFields');
     }
 
     /**
-     * @throws ConnectionException|QuotaExceededException
+     * @return BillbeeResponse<StockUpdateResult>
      */
-    public function updateStock(Stock $stockModel): UpdateStockResponse
+    public function updateStock(Stock $stockModel): BillbeeResponse
     {
-        return $this->client->post('products/updatestock', UpdateStockResponse::class, $stockModel);
+        return $this->client->post('products/updatestock', StockUpdateResult::class, $stockModel);
     }
 
     /**
-     * @param array<int, Stock> $stockModels
-     * @throws ConnectionException|QuotaExceededException
+     * @param list<Stock> $stockModels
+     * @return BillbeeResponse<StockUpdateResult>
      */
-    public function updateStockMultiple(array $stockModels): UpdateStocksResponse
+    public function updateStockMultiple(array $stockModels): BillbeeResponse
     {
-        return $this->client->post(
-            'products/updatestockmultiple',
-            UpdateStocksResponse::class,
-            $stockModels,
-        );
+        return $this->client->postList('products/updatestockmultiple', StockUpdateResult::class, $stockModels);
     }
 
     /**
-     * @throws ConnectionException|QuotaExceededException
+     * @return BillbeeResponse<StockUpdateResult>
      */
-    public function updateStockCode(StockCode $stockCodeModel): ?UpdateStockResponse
+    public function updateStockCode(StockCode $stockCodeModel): BillbeeResponse
     {
-        $json = $this->client->getSerializer()->serialize($stockCodeModel, 'json');
-        return $this->client->post('products/updatestockcode', UpdateStockResponse::class, $json);
+        return $this->client->post('products/updatestockcode', StockUpdateResult::class, $stockCodeModel);
     }
 
     /**
-     * @throws ConnectionException|QuotaExceededException
+     * @return BillbeeResponse<Product>
      */
-    public function createProduct(Product $product): GetProductResponse
+    public function createProduct(Product $product): BillbeeResponse
     {
-        $json = $this->client->getSerializer()->serialize($product, 'json');
-        return $this->client->post('products', GetProductResponse::class, $json);
+        return $this->client->post('products', Product::class, $product);
     }
 
     /**
      * @param array<string, mixed> $fields
-     * @throws ConnectionException|QuotaExceededException
+     * @return BillbeeResponse<Product>
      */
-    public function patchProduct(int $productId, array $fields): ?GetProductResponse
+    public function patchProduct(int $productId, array $fields): BillbeeResponse
     {
-        return $this->client->patch("products/$productId", GetProductResponse::class, $fields);
+        return $this->client->patch("products/{$productId}", Product::class, $fields);
     }
 
-    /**
-     * @throws ConnectionException|QuotaExceededException
-     */
     public function deleteProduct(int $productId): void
     {
-        $this->client->delete("products/$productId", AcknowledgeResponse::class);
+        $this->client->delete("products/{$productId}");
     }
 }

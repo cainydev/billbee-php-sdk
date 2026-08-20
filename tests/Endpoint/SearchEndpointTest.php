@@ -1,44 +1,88 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BillbeeDe\Tests\BillbeeAPI\Endpoint;
 
 use BillbeeDe\BillbeeAPI\Endpoint\SearchEndpoint;
-use BillbeeDe\BillbeeAPI\Response\SearchDataResponse;
+use BillbeeDe\BillbeeAPI\Http\ApiClient;
+use BillbeeDe\BillbeeAPI\Response\SearchResult;
+use BillbeeDe\BillbeeAPI\Serialization\SerializerFactory;
 use BillbeeDe\BillbeeAPI\Type\SearchMode;
 use BillbeeDe\BillbeeAPI\Type\SearchType;
-use BillbeeDe\Tests\BillbeeAPI\TestClient;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class SearchEndpointTest extends TestCase
+final class SearchEndpointTest extends TestCase
 {
+    private FakeTransport $transport;
+
     private SearchEndpoint $endpoint;
-    private TestClient $client;
 
     protected function setUp(): void
     {
-        $this->client = new TestClient();
-        $this->endpoint = new SearchEndpoint($this->client);
+        $this->transport = new FakeTransport();
+        $this->endpoint = new SearchEndpoint(new ApiClient($this->transport, SerializerFactory::default()));
     }
 
-    public function testSearch(): void
+    #[Test]
+    public function searchSendsEveryTypeByDefault(): void
     {
-        $term = 'Hello World';
-        $type = [SearchType::ORDER];
-        $searchMode = SearchMode::_SUGGEST;
+        $this->transport->push('{"ErrorCode":0,"Products":[],"Orders":[],"Customers":[]}');
 
-        $this->endpoint->search($term, $type, $searchMode);
+        $this->endpoint->search('term');
 
-        $requests = $this->client->getRequests();
-        $this->assertCount(1, $requests);
+        $request = $this->transport->lastRequest();
+        self::assertSame('POST', $request->method);
+        self::assertSame('search', $request->path);
+        self::assertSame([
+            'Type' => ['product', 'order', 'customer'],
+            'Term' => 'term',
+            'SearchMode' => SearchMode::_EXPERT->value,
+        ], json_decode((string) $request->body, true));
+    }
 
-        [$method, $node, $query, $class] = $requests[0];
-        $this->assertSame('POST', $method);
-        $this->assertSame('search', $node);
-        $this->assertSame([
-            'Type' => $type,
-            'Term' => $term,
-            'SearchMode' => $searchMode,
-        ], $query);
-        $this->assertSame(SearchDataResponse::class, $class);
+    #[Test]
+    public function searchNarrowsTheTypes(): void
+    {
+        $this->transport->push('{"ErrorCode":0}');
+
+        $this->endpoint->search('x', [SearchType::ORDER], SearchMode::_OR);
+
+        $body = json_decode((string) $this->transport->lastRequest()->body, true);
+        self::assertIsArray($body);
+        self::assertSame(['order'], $body['Type']);
+        self::assertSame(SearchMode::_OR->value, $body['SearchMode']);
+    }
+
+    #[Test]
+    public function searchParsesTheThreeResultLists(): void
+    {
+        $this->transport->push(json_encode([
+            'ErrorCode' => 0,
+            'Products' => [['Id' => 1, 'ShortText' => 'p', 'SKU' => 'S1', 'Tags' => '']],
+            'Orders' => [['Id' => 2, 'ExternalReference' => 'r']],
+            'Customers' => [['Id' => 3, 'Name' => 'c']],
+        ], JSON_THROW_ON_ERROR));
+
+        $response = $this->endpoint->search('x');
+
+        self::assertInstanceOf(SearchResult::class, $response->data);
+        self::assertCount(1, $response->data->products);
+        self::assertCount(1, $response->data->orders);
+        self::assertCount(1, $response->data->customers);
+        self::assertSame('S1', $response->data->products[0]->sku);
+        self::assertFalse($response->data->isEmpty());
+    }
+
+    #[Test]
+    public function anEmptySearchResult(): void
+    {
+        $this->transport->push('{"ErrorCode":0}');
+
+        $response = $this->endpoint->search('nothing');
+
+        self::assertInstanceOf(SearchResult::class, $response->data);
+        self::assertTrue($response->data->isEmpty());
     }
 }

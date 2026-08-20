@@ -1,19 +1,37 @@
 {
   "name": "cainy/billbee-api",
-  "description": "A fork of the official Billbee API SDK for PHP",
+  "description": "A modern PHP SDK for the Billbee API",
   "type": "library",
-  "version": "v3.1.2",
+  "keywords": [
+    "billbee",
+    "api",
+    "sdk",
+    "ecommerce",
+    "fulfillment"
+  ],
   "require": {
-    "php": "^8.2",
-    "guzzlehttp/guzzle": "^7.4.0",
-    "psr/log": "^1.1.0 || ^2.0.0 || ^3.0.0",
-    "jms/serializer": "^3.32",
-    "nesbot/carbon": "^3.10"
+    "php": "^8.3",
+    "psr/http-client": "^1.0",
+    "psr/http-factory": "^1.1",
+    "psr/http-message": "^2.0",
+    "psr/log": "^3.0",
+    "php-http/discovery": "^1.20",
+    "symfony/serializer": "^7.4 || ^8.0",
+    "symfony/property-info": "^7.4 || ^8.0",
+    "symfony/property-access": "^7.4 || ^8.0",
+    "phpdocumentor/reflection-docblock": "^5.4"
   },
   "require-dev": {
-    "phpunit/phpunit": "^9.4.1",
-    "friendsofphp/php-cs-fixer": "^3.86.0",
-    "phpstan/phpstan": "^2.1"
+    "phpunit/phpunit": "^12.0 || ^13.0",
+    "phpstan/phpstan": "^2.1",
+    "friendsofphp/php-cs-fixer": "^3.86",
+    "nyholm/psr7": "^1.8",
+    "php-http/mock-client": "^1.6",
+    "guzzlehttp/guzzle": "^7.8"
+  },
+  "suggest": {
+    "guzzlehttp/guzzle": "A PSR-18 HTTP client implementation (^7.8)",
+    "symfony/http-client": "An alternative PSR-18 HTTP client implementation"
   },
   "license": "MIT",
   "authors": [
@@ -27,16 +45,33 @@
     }
   ],
   "minimum-stability": "stable",
+  "prefer-stable": true,
   "autoload": {
     "psr-4": {
-      "BillbeeDe\\BillbeeAPI\\": "src/",
+      "BillbeeDe\\BillbeeAPI\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
       "BillbeeDe\\Tests\\BillbeeAPI\\": "tests/"
+    }
+  },
+  "config": {
+    "sort-packages": true,
+    "allow-plugins": {
+      "php-http/discovery": true
     }
   },
   "scripts": {
     "fix-cs": "php-cs-fixer fix",
+    "check-cs": "php-cs-fixer fix --dry-run --diff",
     "analyse": "phpstan analyse",
-    "test": "phpunit --colors=always"
+    "test": "phpunit --colors=always",
+    "ci": [
+      "@check-cs",
+      "@analyse",
+      "@test"
+    ]
   },
   "archive": {
     "exclude": [

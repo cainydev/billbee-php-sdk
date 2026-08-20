@@ -4,25 +4,21 @@ declare(strict_types=1);
 
 namespace BillbeeDe\BillbeeAPI\Model;
 
-use JMS\Serializer\Annotation as Serializer;
+use BillbeeDe\BillbeeAPI\Serialization\Attribute\BillbeeProperty;
 
 final class TermsInfo
 {
     public function __construct(
-        #[Serializer\Type("string")]
-        #[Serializer\SerializedName("LinkToTermsWebPage")]
+        #[BillbeeProperty('LinkToTermsWebPage')]
         public ?string $termsWebPageLink = null,
 
-        #[Serializer\Type("string")]
-        #[Serializer\SerializedName("LinkToPrivacyWebPage")]
+        #[BillbeeProperty('LinkToPrivacyWebPage')]
         public ?string $privacyWebPageLink = null,
 
-        #[Serializer\Type("string")]
-        #[Serializer\SerializedName("LinkToTermsHtmlContent")]
+        #[BillbeeProperty('LinkToTermsHtmlContent')]
         public ?string $termsContentLink = null,
 
-        #[Serializer\Type("string")]
-        #[Serializer\SerializedName("LinkToPrivacyHtmlContent")]
+        #[BillbeeProperty('LinkToPrivacyHtmlContent')]
         public ?string $privacyContentLink = null,
     ) {
     }

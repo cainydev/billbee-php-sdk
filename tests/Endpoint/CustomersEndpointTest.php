@@ -1,171 +1,179 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BillbeeDe\Tests\BillbeeAPI\Endpoint;
 
 use BillbeeDe\BillbeeAPI\Endpoint\CustomersEndpoint;
-use BillbeeDe\BillbeeAPI\Exception\InvalidIdException;
+use BillbeeDe\BillbeeAPI\Http\ApiClient;
 use BillbeeDe\BillbeeAPI\Model\CreateCustomerRequest;
 use BillbeeDe\BillbeeAPI\Model\Customer;
 use BillbeeDe\BillbeeAPI\Model\CustomerAddress;
-use BillbeeDe\BillbeeAPI\Response\GetCustomerAddressesResponse;
-use BillbeeDe\BillbeeAPI\Response\GetCustomerAddressResponse;
-use BillbeeDe\BillbeeAPI\Response\GetCustomerResponse;
-use BillbeeDe\BillbeeAPI\Response\GetCustomersResponse;
-use BillbeeDe\BillbeeAPI\Response\GetOrdersResponse;
-use BillbeeDe\Tests\BillbeeAPI\TestClient;
+use BillbeeDe\BillbeeAPI\Query\CustomerQuery;
+use BillbeeDe\BillbeeAPI\Serialization\SerializerFactory;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class CustomersEndpointTest extends TestCase
+final class CustomersEndpointTest extends TestCase
 {
+    private FakeTransport $transport;
+
     private CustomersEndpoint $endpoint;
-    private TestClient $client;
 
     protected function setUp(): void
     {
-        $this->client = new TestClient();
-        $this->endpoint = new CustomersEndpoint($this->client);
+        $this->transport = new FakeTransport();
+        $this->endpoint = new CustomersEndpoint(new ApiClient($this->transport, SerializerFactory::default()));
     }
 
-    public function testGetCustomers(): void
+    #[Test]
+    public function getCustomers(): void
     {
-        $this->endpoint->getCustomers();
-        $requests = $this->client->getRequests();
-        $this->assertCount(1, $requests);
+        $this->transport->pushPage([['Id' => 1]], page: 1, totalPages: 1);
 
-        [$method, $node, $data, $class] = $requests[0];
-        $this->assertSame('GET', $method);
-        $this->assertSame('customers', $node);
-        $this->assertSame([], $data);
-        $this->assertSame(GetCustomersResponse::class, $class);
+        $response = $this->endpoint->getCustomers();
+
+        $request = $this->transport->lastRequest();
+        self::assertSame('GET', $request->method);
+        self::assertSame('customers', $request->path);
+        self::assertSame(['page' => 1, 'pageSize' => 50], $request->query);
+        self::assertNotEmpty($response->all());
     }
 
-    public function testGetCustomerFailsNegativeId(): void
+    #[Test]
+    public function allCustomersWalksEveryPage(): void
     {
-        $this->expectException(InvalidIdException::class);
-        $this->endpoint->getCustomer(-1);
+        $this->transport
+            ->pushPage([['Id' => 1]], page: 1, totalPages: 2)
+            ->pushPage([['Id' => 2]], page: 2, totalPages: 2);
+
+        self::assertCount(2, iterator_to_array($this->endpoint->allCustomers(), false));
     }
 
-    public function testGetCustomer(): void
+    #[Test]
+    public function getCustomer(): void
     {
-        $this->endpoint->getCustomer(123);
-        $requests = $this->client->getRequests();
-        $this->assertCount(1, $requests);
+        $this->transport->pushEnvelope(['Id' => 42]);
 
-        [$method, $node, $data, $class] = $requests[0];
-        $this->assertSame('GET', $method);
-        $this->assertSame('customers/123', $node);
-        $this->assertSame([], $data);
-        $this->assertSame(GetCustomerResponse::class, $class);
+        $response = $this->endpoint->getCustomer(42);
+
+        self::assertSame('customers/42', $this->transport->lastRequest()->path);
+        self::assertInstanceOf(Customer::class, $response->data);
     }
 
-    public function testGetCustomerAddressesFailsNegativeId(): void
+    #[Test]
+    public function getCustomerAddresses(): void
     {
-        $this->expectException(InvalidIdException::class);
-        $this->endpoint->getCustomerAddresses(-1);
+        $this->transport->pushPage([['Id' => 1]], page: 1, totalPages: 1);
+
+        $response = $this->endpoint->getCustomerAddresses(42, (new CustomerQuery())->page(2)->pageSize(10));
+
+        $request = $this->transport->lastRequest();
+        self::assertSame('customers/42/addresses', $request->path);
+        self::assertSame(['page' => 2, 'pageSize' => 10], $request->query);
+        self::assertNotEmpty($response->all());
     }
 
-    public function testGetCustomerAddresses(): void
+    #[Test]
+    public function getCustomerAddress(): void
     {
-        $this->endpoint->getCustomerAddresses(123);
-        $requests = $this->client->getRequests();
-        $this->assertCount(1, $requests);
+        $this->transport->pushEnvelope(['Id' => 9]);
 
-        [$method, $node, $data, $class] = $requests[0];
-        $this->assertSame('GET', $method);
-        $this->assertSame('customers/123/addresses', $node);
-        $this->assertSame([
-            'page' => 1,
-            'pageSize' => 50,
-        ], $data);
-        $this->assertSame(GetCustomerAddressesResponse::class, $class);
+        $this->endpoint->getCustomerAddress(9);
+
+        self::assertSame('customers/addresses/9', $this->transport->lastRequest()->path);
     }
 
-    public function testGetCustomerAddressFailsNegativeId(): void
+    #[Test]
+    public function getCustomerOrders(): void
     {
-        $this->expectException(InvalidIdException::class);
-        $this->endpoint->getCustomerAddress(-1);
+        $this->transport->pushPage([['BillBeeOrderId' => 1]], page: 1, totalPages: 1);
+
+        $response = $this->endpoint->getCustomerOrders(42);
+
+        self::assertSame('customers/42/orders', $this->transport->lastRequest()->path);
+        self::assertNotEmpty($response->all());
     }
 
-    public function testGetCustomerAddress(): void
+    #[Test]
+    public function allCustomerOrdersWalksEveryPage(): void
     {
-        $this->endpoint->getCustomerAddress(123);
-        $requests = $this->client->getRequests();
-        $this->assertCount(1, $requests);
+        $this->transport
+            ->pushPage([['BillBeeOrderId' => 1]], page: 1, totalPages: 2)
+            ->pushPage([['BillBeeOrderId' => 2]], page: 2, totalPages: 2);
 
-        [$method, $node, $data, $class] = $requests[0];
-        $this->assertSame('GET', $method);
-        $this->assertSame('customers/addresses/123', $node);
-        $this->assertSame([], $data);
-        $this->assertSame(GetCustomerAddressResponse::class, $class);
+        self::assertCount(2, iterator_to_array($this->endpoint->allCustomerOrders(42), false));
     }
 
-    public function testGetCustomerOrdersFailsNegativeId(): void
+    #[Test]
+    public function createCustomer(): void
     {
-        $this->expectException(InvalidIdException::class);
-        $this->endpoint->getCustomerOrders(-1);
+        $this->transport->pushEnvelope(['Id' => 1]);
+
+        $this->endpoint->createCustomer(new CreateCustomerRequest(new CustomerAddress()));
+
+        $request = $this->transport->lastRequest();
+        self::assertSame('POST', $request->method);
+        self::assertSame('customers', $request->path);
     }
 
-    public function testGetCustomerOrders(): void
+    #[Test]
+    public function updateCustomer(): void
     {
-        $this->endpoint->getCustomerOrders(123);
-        $requests = $this->client->getRequests();
-        $this->assertCount(1, $requests);
+        $this->transport->pushEnvelope(['Id' => 7]);
 
-        [$method, $node, $data, $class] = $requests[0];
-        $this->assertSame('GET', $method);
-        $this->assertSame('customers/123/orders', $node);
-        $this->assertSame([
-            'page' => 1,
-            'pageSize' => 50,
-        ], $data);
-        $this->assertSame(GetOrdersResponse::class, $class);
+        $this->endpoint->updateCustomer(new Customer(id: 7));
+
+        $request = $this->transport->lastRequest();
+        self::assertSame('PUT', $request->method);
+        self::assertSame('customers/7', $request->path);
     }
 
-    public function testCreateCustomer(): void
+    #[Test]
+    public function updateCustomerRejectsAMissingId(): void
     {
-        $request = new CreateCustomerRequest(address: new CustomerAddress());
-        $this->endpoint->createCustomer($request);
-        $requests = $this->client->getRequests();
-        $this->assertCount(1, $requests);
+        $this->expectException(InvalidArgumentException::class);
 
-        [$method, $node, $data, $class] = $requests[0];
-        $this->assertSame('POST', $method);
-        $this->assertSame('customers', $node);
-        $this->assertSame(GetCustomerResponse::class, $class);
+        $this->endpoint->updateCustomer(new Customer());
     }
 
-    public function testUpdateCustomerFailsNegativeId(): void
+    #[Test]
+    public function patchAddress(): void
     {
-        $this->expectException(InvalidIdException::class);
-        $customer = new Customer();
-        $customer->id = -1;
-        $this->endpoint->updateCustomer($customer);
+        $this->transport->pushEnvelope(['Id' => 3]);
+
+        $this->endpoint->patchAddress(3, ['Street' => 'Main']);
+
+        $request = $this->transport->lastRequest();
+        self::assertSame('PATCH', $request->method);
+        self::assertSame('customers/addresses/3', $request->path);
+        self::assertSame(['Street' => 'Main'], json_decode((string) $request->body, true));
     }
 
-    public function testUpdateCustomer(): void
+    /**
+     * @return array<string, array{callable(CustomersEndpoint): mixed}>
+     */
+    public static function invalidIdCalls(): array
     {
-        $customer = new Customer();
-        $customer->id = 123;
-        $this->endpoint->updateCustomer($customer);
-        $requests = $this->client->getRequests();
-        $this->assertCount(1, $requests);
-
-        [$method, $node, $data, $class] = $requests[0];
-        $this->assertSame('PUT', $method);
-        $this->assertSame('customers/123', $node);
-        $this->assertSame(GetCustomerResponse::class, $class);
+        return [
+            'getCustomer' => [static fn (CustomersEndpoint $e): mixed => $e->getCustomer(0)],
+            'getCustomerAddresses' => [static fn (CustomersEndpoint $e): mixed => $e->getCustomerAddresses(0)],
+            'getCustomerAddress' => [static fn (CustomersEndpoint $e): mixed => $e->getCustomerAddress(-1)],
+            'getCustomerOrders' => [static fn (CustomersEndpoint $e): mixed => $e->getCustomerOrders(0)],
+        ];
     }
 
-    public function testPatchAddress(): void
+    /**
+     * @param callable(CustomersEndpoint): mixed $call
+     */
+    #[Test]
+    #[DataProvider('invalidIdCalls')]
+    public function itRejectsNonPositiveIds(callable $call): void
     {
-        $this->endpoint->patchAddress(123, ['foo' => 'bar']);
-        $requests = $this->client->getRequests();
-        $this->assertCount(1, $requests);
+        $this->expectException(InvalidArgumentException::class);
 
-        [$method, $node, $data, $class] = $requests[0];
-        $this->assertSame('PATCH', $method);
-        $this->assertSame('customers/addresses/123', $node);
-        $this->assertSame(['foo' => 'bar'], $data);
-        $this->assertSame(GetCustomerAddressResponse::class, $class);
+        $call($this->endpoint);
     }
 }

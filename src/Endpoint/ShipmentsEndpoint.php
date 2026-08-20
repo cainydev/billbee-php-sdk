@@ -1,43 +1,37 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BillbeeDe\BillbeeAPI\Endpoint;
 
-use BillbeeDe\BillbeeAPI\ClientInterface;
-use BillbeeDe\BillbeeAPI\Exception\ConnectionException;
-use BillbeeDe\BillbeeAPI\Exception\QuotaExceededException;
+use BillbeeDe\BillbeeAPI\Http\ApiClient;
 use BillbeeDe\BillbeeAPI\Model\ShipmentWithLabel;
+use BillbeeDe\BillbeeAPI\Model\ShipmentWithLabelResult;
 use BillbeeDe\BillbeeAPI\Model\ShippingProvider;
-use BillbeeDe\BillbeeAPI\Response\GetShippingProvidersResponse;
-use BillbeeDe\BillbeeAPI\Response\ShipWithLabelResponse;
-use Exception;
-use JMS\Serializer\SerializerInterface;
+use BillbeeDe\BillbeeAPI\Response\BillbeeResponse;
 
-readonly class ShipmentsEndpoint
+final readonly class ShipmentsEndpoint
 {
     public function __construct(
-        private ClientInterface $client,
+        private ApiClient $client,
     ) {
     }
 
     /**
-     * @throws QuotaExceededException|ConnectionException|Exception
+     * Returns a bare JSON array rather than an envelope; ApiClient normalises it.
+     *
+     * @return BillbeeResponse<ShippingProvider>
      */
-    public function getShippingProviders(): ?GetShippingProvidersResponse
+    public function getShippingProviders(): BillbeeResponse
     {
-        $providers = $this->client->getArray('shipment/shippingproviders', ShippingProvider::class, []);
-
-        $response = new GetShippingProvidersResponse();
-        $response->data = $providers;
-
-        return $response;
+        return $this->client->getList('shipment/shippingproviders', ShippingProvider::class);
     }
 
     /**
-     * @throws QuotaExceededException|ConnectionException|Exception
+     * @return BillbeeResponse<ShipmentWithLabelResult>
      */
-    public function shipWithLabel(ShipmentWithLabel $shipment): ShipWithLabelResponse
+    public function shipWithLabel(ShipmentWithLabel $shipment): BillbeeResponse
     {
-        $json = $this->client->getSerializer()->serialize($shipment, 'json');
-        return $this->client->post('shipment/shipwithlabel', ShipWithLabelResponse::class, $json);
+        return $this->client->post('shipment/shipwithlabel', ShipmentWithLabelResult::class, $shipment);
     }
 }

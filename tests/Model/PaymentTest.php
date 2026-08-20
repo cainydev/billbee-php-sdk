@@ -17,7 +17,7 @@ class PaymentTest extends SerializerTestCase
         return new Payment(
             id: 100000045032352,
             transactionId: "txid",
-            payDate: new \DateTime("2022-08-17T00:00:00"),
+            payDate: new \DateTimeImmutable("2022-08-17T00:00:00"),
             paymentMethod: 1,
             sourceTechnology: "foo",
             sourceText: "konto",

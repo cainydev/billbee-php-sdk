@@ -4,7 +4,7 @@ namespace BillbeeDe\Tests\BillbeeAPI\Model;
 
 use BillbeeDe\BillbeeAPI\Model\InvoiceDocument;
 use BillbeeDe\Tests\BillbeeAPI\SerializerTestCase;
-use DateTime;
+use DateTimeImmutable;
 
 class InvoiceDocumentTest extends SerializerTestCase
 {
@@ -19,7 +19,7 @@ class InvoiceDocumentTest extends SerializerTestCase
             orderNumber: "Test",
             invoiceNumber: "RN-2022-0083",
             pdfData: "base64-data",
-            invoiceDate: new DateTime("2022-07-22T09:54:25.31"),
+            invoiceDate: new DateTimeImmutable("2022-07-22T09:54:25.31"),
             totalGross: 170.76,
             totalNet: 143.5,
             pdfDownloadUrl: "https://objectstore.billbee.io",

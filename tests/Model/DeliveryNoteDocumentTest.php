@@ -4,7 +4,7 @@ namespace BillbeeDe\Tests\BillbeeAPI\Model;
 
 use BillbeeDe\BillbeeAPI\Model\DeliveryNoteDocument;
 use BillbeeDe\Tests\BillbeeAPI\SerializerTestCase;
-use DateTime;
+use DateTimeImmutable;
 use DateTimeZone;
 
 class DeliveryNoteDocumentTest extends SerializerTestCase
@@ -20,7 +20,7 @@ class DeliveryNoteDocumentTest extends SerializerTestCase
             orderNumber: "Test",
             deliveryNoteNumber: "20",
             pdfData: "base64-encrypted-pdf",
-            deliveryNoteDate: new DateTime("2022-08-16T14:47:00"),
+            deliveryNoteDate: new DateTimeImmutable("2022-08-16T14:47:00"),
             pdfDownloadUrl: "https://objectstore.billbee.io",
         );
     }

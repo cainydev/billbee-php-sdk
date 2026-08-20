@@ -1,24 +1,25 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BillbeeDe\BillbeeAPI\Endpoint;
 
-use BillbeeDe\BillbeeAPI\ClientInterface;
-use BillbeeDe\BillbeeAPI\Exception\ConnectionException;
-use BillbeeDe\BillbeeAPI\Exception\QuotaExceededException;
-use BillbeeDe\BillbeeAPI\Response\GetTermsInfoResponse;
+use BillbeeDe\BillbeeAPI\Http\ApiClient;
+use BillbeeDe\BillbeeAPI\Model\TermsInfo;
+use BillbeeDe\BillbeeAPI\Response\BillbeeResponse;
 
-readonly class ProvisioningEndpoint
+final readonly class ProvisioningEndpoint
 {
     public function __construct(
-        private ClientInterface $client,
+        private ApiClient $client,
     ) {
     }
 
     /**
-     * @throws ConnectionException|QuotaExceededException
+     * @return BillbeeResponse<TermsInfo>
      */
-    public function getTermsInfo(): GetTermsInfoResponse
+    public function getTermsInfo(): BillbeeResponse
     {
-        return $this->client->get('automaticprovision/termsinfo', GetTermsInfoResponse::class);
+        return $this->client->get('automaticprovision/termsinfo', TermsInfo::class);
     }
 }

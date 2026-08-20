@@ -3,7 +3,9 @@
 /test_config.yml
 /composer.lock
 /doc/*
+/.php-cs-fixer.cache
 /.php_cs.cache
+/.phpunit.cache
 /.phpunit.result.cache
 
 program.php

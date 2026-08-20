@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BillbeeDe\BillbeeAPI\Http;
+
+use Throwable;
+
+final readonly class RetryPolicy
+{
+    /**
+     * @param int $maxAttempts Total attempts including the first, not retries.
+     * @param list<int> $retryStatusCodes
+     */
+    public function __construct(
+        public int $maxAttempts = 3,
+        public float $baseDelay = 0.5,
+        public float $maxDelay = 30.0,
+        public float $multiplier = 2.0,
+        public bool $jitter = true,
+        public array $retryStatusCodes = [429, 500, 502, 503, 504],
+    ) {
+    }
+
+    /**
+     * @param int $attempt 1-based number of the attempt that just failed.
+     */
+    public function shouldRetry(int $attempt, ?int $statusCode, ?Throwable $e): bool
+    {
+        if ($attempt >= $this->maxAttempts) {
+            return false;
+        }
+
+        // Pre-send connection failure: nothing reached the server, safe to repeat.
+        if ($statusCode === null) {
+            return $e !== null;
+        }
+
+        return in_array($statusCode, $this->retryStatusCodes, true);
+    }
+
+    /**
+     * Exponential backoff with full jitter. A server-supplied Retry-After always wins.
+     *
+     * @param int $attempt 1-based number of the attempt that just failed.
+     */
+    public function delayFor(int $attempt, ?int $retryAfter = null): float
+    {
+        if ($retryAfter !== null) {
+            return (float) max(0, $retryAfter);
+        }
+
+        $exponent = max(0, $attempt - 1);
+        $computed = $this->baseDelay * ($this->multiplier ** $exponent);
+        $computed = min($computed, $this->maxDelay);
+
+        if ($computed <= 0.0) {
+            return 0.0;
+        }
+
+        if (!$this->jitter) {
+            return $computed;
+        }
+
+        // Full jitter: uniform in [0, computed].
+        return $computed * (random_int(0, PHP_INT_MAX) / PHP_INT_MAX);
+    }
+}

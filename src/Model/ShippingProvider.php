@@ -4,22 +4,19 @@ declare(strict_types=1);
 
 namespace BillbeeDe\BillbeeAPI\Model;
 
-use JMS\Serializer\Annotation as Serializer;
+use BillbeeDe\BillbeeAPI\Serialization\Attribute\BillbeeProperty;
 
 final class ShippingProvider
 {
     public function __construct(
-        #[Serializer\Type("int")]
-        #[Serializer\SerializedName("id")]
+        #[BillbeeProperty('id')]
         public int $id,
 
-        #[Serializer\Type("string")]
-        #[Serializer\SerializedName("name")]
+        #[BillbeeProperty('name')]
         public ?string $name = null,
 
         /** @var ShippingProduct[] $products */
-        #[Serializer\Type("array<BillbeeDe\BillbeeAPI\Model\ShippingProduct>")]
-        #[Serializer\SerializedName("products")]
+        #[BillbeeProperty('products')]
         public array $products = [],
     ) {
     }

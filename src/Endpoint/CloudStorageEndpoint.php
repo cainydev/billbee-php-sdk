@@ -1,24 +1,25 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BillbeeDe\BillbeeAPI\Endpoint;
 
-use BillbeeDe\BillbeeAPI\ClientInterface;
-use BillbeeDe\BillbeeAPI\Exception\ConnectionException;
-use BillbeeDe\BillbeeAPI\Exception\QuotaExceededException;
-use BillbeeDe\BillbeeAPI\Response\GetCloudStoragesResponse;
+use BillbeeDe\BillbeeAPI\Http\ApiClient;
+use BillbeeDe\BillbeeAPI\Model\CloudStorage;
+use BillbeeDe\BillbeeAPI\Response\BillbeeResponse;
 
-readonly class CloudStorageEndpoint
+final readonly class CloudStorageEndpoint
 {
     public function __construct(
-        private ClientInterface $client,
+        private ApiClient $client,
     ) {
     }
 
     /**
-     * @throws QuotaExceededException|ConnectionException
+     * @return BillbeeResponse<CloudStorage>
      */
-    public function getCloudStorages(): GetCloudStoragesResponse
+    public function getCloudStorages(): BillbeeResponse
     {
-        return $this->client->get('cloudstorages', GetCloudStoragesResponse::class);
+        return $this->client->getList('cloudstorages', CloudStorage::class);
     }
 }

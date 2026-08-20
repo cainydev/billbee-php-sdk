@@ -1,50 +1,60 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BillbeeDe\BillbeeAPI\Endpoint;
 
-use BillbeeDe\BillbeeAPI\ClientInterface;
-use BillbeeDe\BillbeeAPI\Exception\ConnectionException;
-use BillbeeDe\BillbeeAPI\Exception\InvalidIdException;
-use BillbeeDe\BillbeeAPI\Exception\QuotaExceededException;
-use BillbeeDe\BillbeeAPI\Response\GetCustomFieldDefinitionsResponse;
-use BillbeeDe\BillbeeAPI\Response\GetCustomFieldDefinitionResponse;
+use BillbeeDe\BillbeeAPI\Http\ApiClient;
+use BillbeeDe\BillbeeAPI\Model\CustomFieldDefinition;
+use BillbeeDe\BillbeeAPI\Query\PageQuery;
+use BillbeeDe\BillbeeAPI\Query\Query;
+use BillbeeDe\BillbeeAPI\Response\BillbeeResponse;
+use Generator;
+use InvalidArgumentException;
 
-readonly class ProductCustomFieldsEndpoint
+final readonly class ProductCustomFieldsEndpoint
 {
     public function __construct(
-        private ClientInterface $client,
+        private ApiClient $client,
     ) {
     }
 
     /**
-     * @throws ConnectionException|QuotaExceededException
+     * @return BillbeeResponse<CustomFieldDefinition>
      */
-    public function getCustomFieldDefinitions(int $page = 1, int $pageSize = 50): GetCustomFieldDefinitionsResponse
+    public function getCustomFieldDefinitions(?Query $query = null): BillbeeResponse
     {
-        $query = [
-            'page' => max(1, $page),
-            'pageSize' => max(1, $pageSize),
-        ];
-
-        return $this->client->get(
+        return $this->client->getList(
             'products/custom-fields',
-            GetCustomFieldDefinitionsResponse::class,
-            $query,
+            CustomFieldDefinition::class,
+            ($query ?? new PageQuery())->toArray(),
         );
     }
 
     /**
-     * @throws ConnectionException|QuotaExceededException
+     * @return Generator<int, CustomFieldDefinition>
      */
-    public function getCustomFieldDefinition(int $id): GetCustomFieldDefinitionResponse
+    public function allCustomFieldDefinitions(?Query $query = null): Generator
+    {
+        $query ??= new PageQuery();
+
+        return $this->client->paginate(
+            'products/custom-fields',
+            CustomFieldDefinition::class,
+            $query->toArray(),
+            $query->getPageSize(),
+        );
+    }
+
+    /**
+     * @return BillbeeResponse<CustomFieldDefinition>
+     */
+    public function getCustomFieldDefinition(int $id): BillbeeResponse
     {
         if ($id < 1) {
-            throw new InvalidIdException();
+            throw new InvalidArgumentException("Expected a positive id, got {$id}.");
         }
 
-        return $this->client->get(
-            "products/custom-fields/$id",
-            GetCustomFieldDefinitionResponse::class,
-        );
+        return $this->client->get("products/custom-fields/{$id}", CustomFieldDefinition::class);
     }
 }

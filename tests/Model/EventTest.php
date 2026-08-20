@@ -17,7 +17,7 @@ class EventTest extends SerializerTestCase
     {
         return new Event(
             id: 100002922949129,
-            created: new \DateTime("2022-07-16T09:56:01.903"),
+            created: new \DateTimeImmutable("2022-07-16T09:56:01.903"),
             type: EventType::API_USAGE,
             typeText: "Nutzung der API",
             employeeId: "employee-id",

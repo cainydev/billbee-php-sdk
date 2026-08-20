@@ -1,79 +1,37 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BillbeeDe\BillbeeAPI\Endpoint;
 
-use BillbeeDe\BillbeeAPI\ClientInterface;
-use BillbeeDe\BillbeeAPI\Exception\ConnectionException;
-use BillbeeDe\BillbeeAPI\Exception\QuotaExceededException;
-use BillbeeDe\BillbeeAPI\Response\GetInvoicesResponse;
-use DateTimeInterface;
-use InvalidArgumentException;
+use BillbeeDe\BillbeeAPI\Http\ApiClient;
+use BillbeeDe\BillbeeAPI\Model\Invoice;
+use BillbeeDe\BillbeeAPI\Query\InvoiceQuery;
+use BillbeeDe\BillbeeAPI\Response\BillbeeResponse;
+use Generator;
 
-use function array_unique;
-use function array_values;
-
-readonly class InvoiceEndpoint
+final readonly class InvoiceEndpoint
 {
     public function __construct(
-        private ClientInterface $client,
+        private ApiClient $client,
     ) {
     }
 
     /**
-     * @param array<int> $shopId
-     * @param array<int> $orderStateId
-     * @param array<string> $tag
-     * @throws QuotaExceededException|ConnectionException
+     * @return BillbeeResponse<Invoice>
      */
-    public function getInvoices(
-        int $page = 1,
-        int $pageSize = 50,
-        ?DateTimeInterface $minInvoiceDate = null,
-        ?DateTimeInterface $maxInvoiceDate = null,
-        array $shopId = [],
-        array $orderStateId = [],
-        array $tag = [],
-        ?DateTimeInterface $minPayDate = null,
-        ?DateTimeInterface $maxPayDate = null,
-        bool $includePositions = false,
-    ): ?GetInvoicesResponse {
-        $query = [
-            'page' => max(1, $page),
-            'pageSize' => max(1, $pageSize),
-        ];
+    public function getInvoices(?InvoiceQuery $query = null): BillbeeResponse
+    {
+        return $this->client->getList('orders/invoices', Invoice::class, ($query ?? new InvoiceQuery())->toArray());
+    }
 
-        if ($minInvoiceDate) {
-            $query['minInvoiceDate'] = $minInvoiceDate->format('c');
-        }
+    /**
+     * @return Generator<int, Invoice>
+     */
+    public function allInvoices(?InvoiceQuery $query = null): Generator
+    {
+        $query ??= new InvoiceQuery();
 
-        if ($maxInvoiceDate) {
-            $query['maxInvoiceDate'] = $maxInvoiceDate->format('c');
-        }
-
-        if (!empty($shopId)) {
-            $query['shopId'] = array_values(array_unique($shopId));
-        }
-
-        if (!empty($orderStateId)) {
-            $query['orderStateId'] = array_values(array_unique($orderStateId));
-        }
-
-        if (!empty($tag)) {
-            $query['tag'] = array_values(array_unique($tag));
-        }
-
-        if ($minPayDate) {
-            $query['minPayDate'] = $minPayDate->format('c');
-        }
-
-        if ($maxPayDate) {
-            $query['maxPayDate'] = $maxPayDate->format('c');
-        }
-
-        if ($includePositions) {
-            $query['includePositions'] = 'true';
-        }
-
-        return $this->client->get('orders/invoices', GetInvoicesResponse::class, $query);
+        return $this->client->paginate('orders/invoices', Invoice::class, $query->toArray(), $query->getPageSize());
     }
 }

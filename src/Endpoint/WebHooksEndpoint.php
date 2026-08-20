@@ -1,100 +1,92 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BillbeeDe\BillbeeAPI\Endpoint;
 
-use BillbeeDe\BillbeeAPI\ClientInterface;
-use BillbeeDe\BillbeeAPI\Exception\ConnectionException;
-use BillbeeDe\BillbeeAPI\Exception\InvalidIdException;
-use BillbeeDe\BillbeeAPI\Exception\QuotaExceededException;
+use BillbeeDe\BillbeeAPI\Http\ApiClient;
 use BillbeeDe\BillbeeAPI\Model\WebHook;
 use BillbeeDe\BillbeeAPI\Model\WebHookFilter;
-use BillbeeDe\BillbeeAPI\Response\AcknowledgeResponse;
-use Exception;
+use BillbeeDe\BillbeeAPI\Response\BillbeeResponse;
 use InvalidArgumentException;
 
-readonly class WebHooksEndpoint
+final readonly class WebHooksEndpoint
 {
     public function __construct(
-        private ClientInterface $client,
+        private ApiClient $client,
     ) {
     }
 
     /**
-     * @return WebHook[]
-     * @throws QuotaExceededException|ConnectionException|Exception
+     * @return BillbeeResponse<WebHook>
      */
-    public function getWebHooks(): array
+    public function getWebHooks(): BillbeeResponse
     {
-        return $this->client->getArray('webhooks', WebHook::class, []);
+        return $this->client->getList('webhooks', WebHook::class);
     }
 
     /**
-     * @throws QuotaExceededException|ConnectionException|Exception
+     * @return BillbeeResponse<WebHook>
      */
-    public function getWebHook(string $id): WebHook
+    public function getWebHook(string $id): BillbeeResponse
     {
-        return $this->client->get("webhooks/$id", WebHook::class);
+        return $this->client->get('webhooks/' . rawurlencode($id), WebHook::class);
     }
 
     /**
-     * @return WebHookFilter[]|null
-     * @throws QuotaExceededException|ConnectionException|Exception
+     * @return BillbeeResponse<WebHookFilter>
      */
-    public function getWebHookFilters(): ?array
+    public function getWebHookFilters(): BillbeeResponse
     {
-        return $this->client->getArray('webhooks/filters', WebHookFilter::class, []);
+        return $this->client->getList('webhooks/filters', WebHookFilter::class);
     }
 
     /**
-     * @throws QuotaExceededException|ConnectionException|Exception
+     * @return BillbeeResponse<WebHook>
      */
-    public function createWebHook(WebHook $webHook): WebHook
+    public function createWebHook(WebHook $webHook): BillbeeResponse
     {
-        $json = $this->client->getSerializer()->serialize($webHook, 'json');
-        return $this->client->post('webhooks', WebHook::class, $json);
+        return $this->client->post('webhooks', WebHook::class, $webHook);
     }
 
-    /**
-     * @throws QuotaExceededException|InvalidIdException|ConnectionException|Exception
-     */
     public function updateWebHook(WebHook $webHook): bool
     {
-        if ($webHook->id === null) {
-            throw new InvalidArgumentException('The id of the webHook cannot be empty');
-        }
-        $json = $this->client->getSerializer()->serialize($webHook, 'json');
-        $this->client->put("webhooks/$webHook->id", WebHook::class, $json);
+        $id = self::requireId($webHook);
+
+        $this->client->put('webhooks/' . rawurlencode($id), null, $webHook);
+
         return true;
     }
 
-    /**
-     * @throws QuotaExceededException|ConnectionException|Exception
-     */
     public function deleteAllWebHooks(): bool
     {
-        $res = $this->client->delete('webhooks', AcknowledgeResponse::class);
-        return $res->errorCode === 0;
+        $this->client->delete('webhooks');
+
+        return true;
     }
 
-    /**
-     * @throws QuotaExceededException|InvalidIdException|ConnectionException|Exception
-     */
     public function deleteWebHookById(string $id): bool
     {
-        $webHook = new WebHook($id, null, null, null);
-        $webHook->id = $id;
-        return $this->deleteWebHook($webHook);
+        if ($id === '') {
+            throw new InvalidArgumentException('The id of the webHook cannot be empty.');
+        }
+
+        $this->client->delete('webhooks/' . rawurlencode($id));
+
+        return true;
     }
 
-    /**
-     * @throws QuotaExceededException|InvalidIdException|ConnectionException|Exception
-     */
     public function deleteWebHook(WebHook $webHook): bool
     {
-        if ($webHook->id === null) {
-            throw new InvalidIdException('The id of the webHook cannot be empty');
+        return $this->deleteWebHookById(self::requireId($webHook));
+    }
+
+    private static function requireId(WebHook $webHook): string
+    {
+        if ($webHook->id === null || $webHook->id === '') {
+            throw new InvalidArgumentException('The id of the webHook cannot be empty.');
         }
-        $res = $this->client->delete("webhooks/$webHook->id", AcknowledgeResponse::class);
-        return $res->errorCode === 0;
+
+        return $webHook->id;
     }
 }

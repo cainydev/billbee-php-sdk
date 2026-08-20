@@ -9,7 +9,7 @@ use BillbeeDe\BillbeeAPI\Model\VatFlags;
 use BillbeeDe\BillbeeAPI\Type\InvoiceType;
 use BillbeeDe\BillbeeAPI\Type\VatMode;
 use BillbeeDe\Tests\BillbeeAPI\SerializerTestCase;
-use DateTime;
+use DateTimeImmutable;
 
 class InvoiceTest extends SerializerTestCase
 {
@@ -68,7 +68,7 @@ class InvoiceTest extends SerializerTestCase
             company: "Firma",
             customerNumber: 1,
             debtorNumber: 1,
-            invoiceDate: new DateTime("2022-07-22T09:54:25.31"),
+            invoiceDate: new DateTimeImmutable("2022-07-22T09:54:25.31"),
             totalNet: 133.41,
             totalGross: 158.76,
             currency: "EUR",
@@ -78,7 +78,7 @@ class InvoiceTest extends SerializerTestCase
             email: "max@mustermann.tld",
             shopName: "test",
             positions: [$position],
-            payDate: new DateTime("2022-08-10T00:00:00"),
+            payDate: new DateTimeImmutable("2022-08-10T00:00:00"),
             vatMode: VatMode::DEFAULT,
             vatFlags: $vatFlags,
             shippingCountry: "DE",

@@ -1,193 +1,207 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BillbeeDe\Tests\BillbeeAPI\Endpoint;
 
 use BillbeeDe\BillbeeAPI\Endpoint\ProductsEndpoint;
+use BillbeeDe\BillbeeAPI\Http\ApiClient;
 use BillbeeDe\BillbeeAPI\Model\Product;
 use BillbeeDe\BillbeeAPI\Model\Stock;
 use BillbeeDe\BillbeeAPI\Model\StockCode;
-use BillbeeDe\BillbeeAPI\Response\AcknowledgeResponse;
-use BillbeeDe\BillbeeAPI\Response\BaseResponse;
-use BillbeeDe\BillbeeAPI\Response\GetCategoriesResponse;
-use BillbeeDe\BillbeeAPI\Response\GetPatchableFieldsResponse;
-use BillbeeDe\BillbeeAPI\Response\GetProductResponse;
-use BillbeeDe\BillbeeAPI\Response\GetProductsResponse;
-use BillbeeDe\BillbeeAPI\Response\UpdateStockResponse;
-use BillbeeDe\BillbeeAPI\Response\UpdateStocksResponse;
+use BillbeeDe\BillbeeAPI\Model\StockUpdateResult;
+use BillbeeDe\BillbeeAPI\Query\ProductQuery;
+use BillbeeDe\BillbeeAPI\Serialization\SerializerFactory;
 use BillbeeDe\BillbeeAPI\Type\ProductLookupBy;
-use BillbeeDe\Tests\BillbeeAPI\TestClient;
-use DateTime;
+use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class ProductsEndpointTest extends TestCase
+final class ProductsEndpointTest extends TestCase
 {
+    private FakeTransport $transport;
+
     private ProductsEndpoint $endpoint;
-    private TestClient $client;
 
     protected function setUp(): void
     {
-        $this->client = new TestClient();
-        $this->endpoint = new ProductsEndpoint($this->client);
+        $this->transport = new FakeTransport();
+        $this->endpoint = new ProductsEndpoint(new ApiClient($this->transport, SerializerFactory::default()));
     }
 
-    public function testGetProducts(): void
+    #[Test]
+    public function getProductsWithDefaults(): void
     {
-        $this->endpoint->getProducts(1, 1);
-        $this->endpoint->getProducts(2, 10, new DateTime('2020-10-01T00:00:00'));
+        $this->transport->pushPage([], page: 1, totalPages: 1);
 
-        $requests = $this->client->getRequests();
-        $this->assertCount(2, $requests);
+        $this->endpoint->getProducts();
 
-        [$method, $node, $query, $class] = $requests[0];
-        $this->assertSame('GET', $method);
-        $this->assertSame('products', $node);
-        $this->assertSame(['page' => 1, 'pageSize' => 1], $query);
-        $this->assertSame(GetProductsResponse::class, $class);
+        $request = $this->transport->lastRequest();
+        self::assertSame('GET', $request->method);
+        self::assertSame('products', $request->path);
+        self::assertSame(['page' => 1, 'pageSize' => 50], $request->query);
+    }
 
-        [$method, $node, $query, $class] = $requests[1];
-        $this->assertSame('GET', $method);
-        $this->assertSame('products', $node);
-        $this->assertSame([
+    #[Test]
+    public function getProductsWithFilters(): void
+    {
+        $this->transport->pushPage([], page: 2, totalPages: 2);
+
+        $this->endpoint->getProducts(
+            (new ProductQuery())->page(2)->pageSize(10)->minCreatedAt(new DateTimeImmutable('2020-10-01T00:00:00+00:00')),
+        );
+
+        self::assertSame([
             'page' => 2,
             'pageSize' => 10,
             'minCreatedAt' => '2020-10-01T00:00:00+00:00',
-        ], $query);
-        $this->assertSame(GetProductsResponse::class, $class);
+        ], $this->transport->lastRequest()->query);
     }
 
-    public function testGetProduct(): void
+    #[Test]
+    public function allProductsWalksEveryPage(): void
     {
+        $this->transport
+            ->pushPage([['Id' => 1], ['Id' => 2]], page: 1, totalPages: 2)
+            ->pushPage([['Id' => 3]], page: 2, totalPages: 2);
+
+        $products = iterator_to_array($this->endpoint->allProducts(), false);
+
+        self::assertCount(3, $products);
+        self::assertNotEmpty($products);
+    }
+
+    #[Test]
+    public function getProductById(): void
+    {
+        $this->transport->pushEnvelope(['Id' => 4711]);
+
         $this->endpoint->getProduct(4711);
-        $this->endpoint->getProduct(1234, ProductLookupBy::EAN);
 
-        $requests = $this->client->getRequests();
-        $this->assertCount(2, $requests);
-
-        [$method, $node, $query, $class] = $requests[0];
-        $this->assertSame('GET', $method);
-        $this->assertSame('products/4711', $node);
-        $this->assertSame(['lookupBy' => ProductLookupBy::ID], $query);
-        $this->assertSame(GetProductResponse::class, $class);
-
-        [$method, $node, $query, $class] = $requests[1];
-        $this->assertSame('GET', $method);
-        $this->assertSame('products/1234', $node);
-        $this->assertSame(['lookupBy' => ProductLookupBy::EAN], $query);
-        $this->assertSame(GetProductResponse::class, $class);
+        $request = $this->transport->lastRequest();
+        self::assertSame('GET', $request->method);
+        self::assertSame('products/4711', $request->path);
+        self::assertSame(['lookupBy' => 'id'], $request->query);
     }
 
-    public function testGetCategories(): void
+    #[Test]
+    public function getProductByEan(): void
     {
-        $this->endpoint->getCategories();
-        $requests = $this->client->getRequests();
-        $this->assertCount(1, $requests);
+        $this->transport->pushEnvelope(['Id' => 1]);
 
-        [$method, $node, $query, $class] = $requests[0];
-        $this->assertSame('GET', $method);
-        $this->assertSame('products/category', $node);
-        $this->assertSame([], $query);
-        $this->assertSame(GetCategoriesResponse::class, $class);
+        $this->endpoint->getProduct('1234', ProductLookupBy::EAN);
+
+        $request = $this->transport->lastRequest();
+        self::assertSame('products/1234', $request->path);
+        self::assertSame(['lookupBy' => 'ean'], $request->query);
     }
 
-    public function testGetPatchableProductFields(): void
+    #[Test]
+    public function getCategories(): void
     {
-        $this->endpoint->getPatchableProductFields();
-        $requests = $this->client->getRequests();
-        $this->assertCount(1, $requests);
+        $this->transport->pushEnvelope([['Id' => 1, 'Name' => 'A']]);
 
-        [$method, $node, $query, $class] = $requests[0];
-        $this->assertSame('GET', $method);
-        $this->assertSame('products/PatchableFields', $node);
-        $this->assertSame([], $query);
-        $this->assertSame(GetPatchableFieldsResponse::class, $class);
+        $response = $this->endpoint->getCategories();
+
+        $request = $this->transport->lastRequest();
+        self::assertSame('GET', $request->method);
+        self::assertSame('products/category', $request->path);
+        self::assertNotEmpty($response->all());
     }
 
-    public function testUpdateStock(): void
+    #[Test]
+    public function getPatchableProductFields(): void
     {
-        $stockModel = new Stock('4711', 1234, '0');
+        $this->transport->pushEnvelope(['Title', 'Price']);
 
-        $this->endpoint->updateStock($stockModel);
-        $requests = $this->client->getRequests();
-        $this->assertCount(1, $requests);
+        $response = $this->endpoint->getPatchableProductFields();
 
-        [$method, $node, $data, $class] = $requests[0];
-        $this->assertSame('POST', $method);
-        $this->assertSame('products/updatestock', $node);
-        $this->assertSame($stockModel, $data);
-        $this->assertSame(UpdateStockResponse::class, $class);
+        self::assertSame('products/PatchableFields', $this->transport->lastRequest()->path);
+        self::assertSame(['Title', 'Price'], $response->all());
     }
 
-    public function testUpdateStockMultiple(): void
+    #[Test]
+    public function updateStock(): void
     {
-        $stockModel1 = new Stock('4711', 1234, '0');
-        $stockModel2 = new Stock('1234', 500, '600');
+        $this->transport->pushEnvelope(['SKU' => '4711', 'CurrentStock' => 5.0]);
 
-        $this->endpoint->updateStockMultiple([$stockModel1, $stockModel2]);
-        $requests = $this->client->getRequests();
-        $this->assertCount(1, $requests);
+        $response = $this->endpoint->updateStock(new Stock('4711', 1234, '0'));
 
-        [$method, $node, $data, $class] = $requests[0];
-        $this->assertSame('POST', $method);
-        $this->assertSame('products/updatestockmultiple', $node);
-        $this->assertSame([$stockModel1, $stockModel2], $data);
-        $this->assertSame(UpdateStocksResponse::class, $class);
+        $request = $this->transport->lastRequest();
+        self::assertSame('POST', $request->method);
+        self::assertSame('products/updatestock', $request->path);
+        self::assertInstanceOf(StockUpdateResult::class, $response->data);
+        self::assertSame('4711', $response->data->sku);
     }
 
-    public function testUpdateStockCode(): void
+    #[Test]
+    public function updateStockMultipleReturnsAList(): void
     {
-        $stockCode = new StockCode(
-            sku: '1234',
-            stockId: 1234,
-            stockCode: '54321',
-        );
+        $this->transport->pushEnvelope([['SKU' => '4711'], ['SKU' => '1234']]);
 
-        $this->endpoint->updateStockCode($stockCode);
-        $requests = $this->client->getRequests();
-        $this->assertCount(1, $requests);
+        $response = $this->endpoint->updateStockMultiple([
+            new Stock('4711', 1234, '0'),
+            new Stock('1234', 500, '600'),
+        ]);
 
-        [$method, $node, $data, $class] = $requests[0];
-        $this->assertSame('POST', $method);
-        $this->assertSame('products/updatestockcode', $node);
-        $this->assertSame(UpdateStockResponse::class, $class);
+        $request = $this->transport->lastRequest();
+        self::assertSame('POST', $request->method);
+        self::assertSame('products/updatestockmultiple', $request->path);
+        self::assertCount(2, $response);
+        self::assertNotEmpty($response->all());
+
+        $body = json_decode((string) $request->body, true);
+        self::assertIsArray($body);
+        self::assertCount(2, $body);
     }
 
-    public function testCreateProduct(): void
+    #[Test]
+    public function updateStockCode(): void
     {
-        $product = new Product();
+        $this->transport->pushEnvelope(['SKU' => '1234']);
 
-        $this->endpoint->createProduct($product);
-        $requests = $this->client->getRequests();
-        $this->assertCount(1, $requests);
+        $this->endpoint->updateStockCode(new StockCode(sku: '1234', stockId: 1234, stockCode: '54321'));
 
-        [$method, $node, $data, $class] = $requests[0];
-        $this->assertSame('POST', $method);
-        $this->assertSame('products', $node);
-        $this->assertSame(GetProductResponse::class, $class);
+        $request = $this->transport->lastRequest();
+        self::assertSame('POST', $request->method);
+        self::assertSame('products/updatestockcode', $request->path);
     }
 
-    public function testPatchProduct(): void
+    #[Test]
+    public function createProduct(): void
     {
-        $this->endpoint->patchProduct(1234, ['foo' => 'bar']);
-        $requests = $this->client->getRequests();
-        $this->assertCount(1, $requests);
+        $this->transport->pushEnvelope(['Id' => 1]);
 
-        [$method, $node, $data, $class] = $requests[0];
-        $this->assertSame('PATCH', $method);
-        $this->assertSame('products/1234', $node);
-        $this->assertSame(['foo' => 'bar'], $data);
-        $this->assertSame(GetProductResponse::class, $class);
+        $this->endpoint->createProduct(new Product());
+
+        $request = $this->transport->lastRequest();
+        self::assertSame('POST', $request->method);
+        self::assertSame('products', $request->path);
+        self::assertNotNull($request->body);
     }
 
-    public function testDeleteProduct(): void
+    #[Test]
+    public function patchProduct(): void
     {
+        $this->transport->pushEnvelope(['Id' => 1234]);
+
+        $this->endpoint->patchProduct(1234, ['Title' => 'x']);
+
+        $request = $this->transport->lastRequest();
+        self::assertSame('PATCH', $request->method);
+        self::assertSame('products/1234', $request->path);
+        self::assertSame(['Title' => 'x'], json_decode((string) $request->body, true));
+    }
+
+    #[Test]
+    public function deleteProduct(): void
+    {
+        $this->transport->pushEnvelope(null);
+
         $this->endpoint->deleteProduct(1234);
-        $requests = $this->client->getRequests();
-        $this->assertCount(1, $requests);
 
-        [$method, $node, $data, $class] = $requests[0];
-        $this->assertSame('DELETE', $method);
-        $this->assertSame('products/1234', $node);
-        $this->assertSame([], $data);
-        $this->assertSame(AcknowledgeResponse::class, $class);
+        $request = $this->transport->lastRequest();
+        self::assertSame('DELETE', $request->method);
+        self::assertSame('products/1234', $request->path);
     }
 }

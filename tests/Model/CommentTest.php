@@ -4,7 +4,7 @@ namespace BillbeeDe\Tests\BillbeeAPI\Model;
 
 use BillbeeDe\BillbeeAPI\Model\Comment;
 use BillbeeDe\Tests\BillbeeAPI\SerializerTestCase;
-use DateTime;
+use DateTimeImmutable;
 
 class CommentTest extends SerializerTestCase
 {
@@ -17,7 +17,7 @@ class CommentTest extends SerializerTestCase
     {
         return new Comment(
             id: 1,
-            created: new DateTime("2022-08-16T09:05:01.787Z"),
+            created: new DateTimeImmutable("2022-08-16T09:05:01.787Z"),
             fromCustomer: true,
             text: "test",
             name: "customer",

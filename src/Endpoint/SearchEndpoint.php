@@ -1,39 +1,35 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BillbeeDe\BillbeeAPI\Endpoint;
 
-use BillbeeDe\BillbeeAPI\ClientInterface;
-use BillbeeDe\BillbeeAPI\Exception\ConnectionException;
-use BillbeeDe\BillbeeAPI\Exception\QuotaExceededException;
-use BillbeeDe\BillbeeAPI\Response\SearchDataResponse;
-use BillbeeDe\BillbeeAPI\Type\SearchType;
+use BillbeeDe\BillbeeAPI\Http\ApiClient;
+use BillbeeDe\BillbeeAPI\Response\BillbeeResponse;
+use BillbeeDe\BillbeeAPI\Response\SearchResult;
 use BillbeeDe\BillbeeAPI\Type\SearchMode;
-use Exception;
+use BillbeeDe\BillbeeAPI\Type\SearchType;
 
-readonly class SearchEndpoint
+final readonly class SearchEndpoint
 {
     public function __construct(
-        private ClientInterface $client,
+        private ApiClient $client,
     ) {
     }
 
     /**
-     * @param array<int, SearchType> $type
-     * @throws QuotaExceededException|ConnectionException|Exception
+     * @param list<SearchType> $type
+     * @return BillbeeResponse<SearchResult>
      */
     public function search(
         string $term,
         array $type = [SearchType::PRODUCT, SearchType::ORDER, SearchType::CUSTOMER],
         SearchMode $searchMode = SearchMode::_EXPERT,
-    ): SearchDataResponse {
-        return $this->client->post(
-            'search',
-            SearchDataResponse::class,
-            [
-                'Type' => $type,
-                'Term' => $term,
-                'SearchMode' => $searchMode,
-            ],
-        );
+    ): BillbeeResponse {
+        return $this->client->postEnvelope('search', SearchResult::class, [
+            'Type' => array_map(static fn (SearchType $t): string => $t->value, $type),
+            'Term' => $term,
+            'SearchMode' => $searchMode->value,
+        ]);
     }
 }

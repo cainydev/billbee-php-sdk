@@ -21,7 +21,7 @@ class ShipmentWithLabelTest extends SerializerTestCase
             changeStateToSend: true,
             printerName: "PrinterName",
             weightInGram: 100,
-            shipDate: new \DateTime("2022-07-22T00:00:00+00:00"),
+            shipDate: new \DateTimeImmutable("2022-07-22T00:00:00+00:00"),
             clientReference: "ClientReference",
             dimension: DimensionsTest::getExpectedObject(),
         );

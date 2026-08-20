@@ -8,7 +8,7 @@ $finder = PhpCsFixer\Finder::create()
 return (new PhpCsFixer\Config())
     ->setRules([
         '@PSR12' => true,
-        '@PHP82Migration' => true,
+        '@PHP83Migration' => true,
 
         // Ensure promoted properties are formatted with one property per line
         'multiline_promoted_properties' => [

@@ -1,24 +1,25 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BillbeeDe\BillbeeAPI\Endpoint;
 
-use BillbeeDe\BillbeeAPI\ClientInterface;
-use BillbeeDe\BillbeeAPI\Exception\ConnectionException;
-use BillbeeDe\BillbeeAPI\Exception\QuotaExceededException;
-use BillbeeDe\BillbeeAPI\Response\GetLayoutsResponse;
+use BillbeeDe\BillbeeAPI\Http\ApiClient;
+use BillbeeDe\BillbeeAPI\Model\Layout;
+use BillbeeDe\BillbeeAPI\Response\BillbeeResponse;
 
-readonly class LayoutsEndpoint
+final readonly class LayoutsEndpoint
 {
     public function __construct(
-        private ClientInterface $client,
+        private ApiClient $client,
     ) {
     }
 
     /**
-     * @throws ConnectionException|QuotaExceededException
+     * @return BillbeeResponse<Layout>
      */
-    public function getLayouts(): GetLayoutsResponse
+    public function getLayouts(): BillbeeResponse
     {
-        return $this->client->get('layouts', GetLayoutsResponse::class);
+        return $this->client->getList('layouts', Layout::class);
     }
 }

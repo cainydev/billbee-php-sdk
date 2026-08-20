@@ -1,48 +1,37 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BillbeeDe\BillbeeAPI\Endpoint;
 
-use BillbeeDe\BillbeeAPI\ClientInterface;
-use BillbeeDe\BillbeeAPI\Exception\ConnectionException;
-use BillbeeDe\BillbeeAPI\Exception\QuotaExceededException;
-use BillbeeDe\BillbeeAPI\Response\GetEventsResponse;
-use DateTimeInterface;
+use BillbeeDe\BillbeeAPI\Http\ApiClient;
+use BillbeeDe\BillbeeAPI\Model\Event;
+use BillbeeDe\BillbeeAPI\Query\EventQuery;
+use BillbeeDe\BillbeeAPI\Response\BillbeeResponse;
+use Generator;
 
-readonly class EventsEndpoint
+final readonly class EventsEndpoint
 {
     public function __construct(
-        private ClientInterface $client,
+        private ApiClient $client,
     ) {
     }
 
     /**
-     * @param array<int> $typeIds
-     * @throws QuotaExceededException|ConnectionException
+     * @return BillbeeResponse<Event>
      */
-    public function getEvents(
-        int $page = 1,
-        int $pageSize = 50,
-        ?DateTimeInterface $minDate = null,
-        ?DateTimeInterface $maxDate = null,
-        array $typeIds = [],
-        ?int $orderId = null,
-    ): ?GetEventsResponse {
-        $query = [
-            'page' => max(1, $page),
-            'pageSize' => max(1, $pageSize),
-        ];
-        if ($minDate) {
-            $query['minDate'] = $minDate->format('c');
-        }
-        if ($maxDate) {
-            $query['maxDate'] = $maxDate->format('c');
-        }
-        if ($typeIds) {
-            $query['typeId'] = $typeIds;
-        }
-        if ($orderId) {
-            $query['orderId'] = $orderId;
-        }
-        return $this->client->get('events', GetEventsResponse::class, $query);
+    public function getEvents(?EventQuery $query = null): BillbeeResponse
+    {
+        return $this->client->getList('events', Event::class, ($query ?? new EventQuery())->toArray());
+    }
+
+    /**
+     * @return Generator<int, Event>
+     */
+    public function allEvents(?EventQuery $query = null): Generator
+    {
+        $query ??= new EventQuery();
+
+        return $this->client->paginate('events', Event::class, $query->toArray(), $query->getPageSize());
     }
 }

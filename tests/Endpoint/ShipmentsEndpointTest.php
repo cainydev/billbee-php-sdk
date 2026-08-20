@@ -1,48 +1,55 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BillbeeDe\Tests\BillbeeAPI\Endpoint;
 
 use BillbeeDe\BillbeeAPI\Endpoint\ShipmentsEndpoint;
+use BillbeeDe\BillbeeAPI\Http\ApiClient;
 use BillbeeDe\BillbeeAPI\Model\ShipmentWithLabel;
-use BillbeeDe\BillbeeAPI\Model\ShippingProvider;
-use BillbeeDe\BillbeeAPI\Response\ShipWithLabelResponse;
-use BillbeeDe\Tests\BillbeeAPI\TestClient;
+use BillbeeDe\BillbeeAPI\Model\ShipmentWithLabelResult;
+use BillbeeDe\BillbeeAPI\Serialization\SerializerFactory;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class ShipmentsEndpointTest extends TestCase
+final class ShipmentsEndpointTest extends TestCase
 {
+    private FakeTransport $transport;
+
     private ShipmentsEndpoint $endpoint;
-    private TestClient $client;
 
     protected function setUp(): void
     {
-        $this->client = new TestClient();
-        $this->endpoint = new ShipmentsEndpoint($this->client);
+        $this->transport = new FakeTransport();
+        $this->endpoint = new ShipmentsEndpoint(new ApiClient($this->transport, SerializerFactory::default()));
     }
 
-    public function testGetShippingProviders(): void
+    #[Test]
+    public function getShippingProvidersAcceptsABareArray(): void
     {
-        $this->endpoint->getShippingProviders();
-        $requests = $this->client->getRequests();
-        $this->assertCount(1, $requests);
+        // This provider model uses lowercase wire names.
+        $this->transport->push('[{"id":1,"name":"DHL"},{"id":2,"name":"DPD"}]');
 
-        [$method, $node, $query, $class] = $requests[0];
-        $this->assertSame('GET', $method);
-        $this->assertSame('shipment/shippingproviders', $node);
-        $this->assertSame([], $query);
-        $this->assertSame(sprintf('array<%s>', ShippingProvider::class), $class);
+        $response = $this->endpoint->getShippingProviders();
+
+        $request = $this->transport->lastRequest();
+        self::assertSame('GET', $request->method);
+        self::assertSame('shipment/shippingproviders', $request->path);
+        self::assertCount(2, $response);
+        self::assertNotEmpty($response->all());
     }
 
-    public function testShipWithLabel(): void
+    #[Test]
+    public function shipWithLabel(): void
     {
-        $shipment = new ShipmentWithLabel(42);
-        $this->endpoint->shipWithLabel($shipment);
-        $requests = $this->client->getRequests();
-        $this->assertCount(1, $requests);
+        $this->transport->pushEnvelope(['OrderId' => 77, 'ShippingId' => 'S1']);
 
-        [$method, $node, $data, $class] = $requests[0];
-        $this->assertSame('POST', $method);
-        $this->assertSame('shipment/shipwithlabel', $node);
-        $this->assertSame(ShipWithLabelResponse::class, $class);
+        $response = $this->endpoint->shipWithLabel(new ShipmentWithLabel(orderId: 77));
+
+        $request = $this->transport->lastRequest();
+        self::assertSame('POST', $request->method);
+        self::assertSame('shipment/shipwithlabel', $request->path);
+        self::assertInstanceOf(ShipmentWithLabelResult::class, $response->data);
+        self::assertSame(77, $response->data->orderId);
     }
 }

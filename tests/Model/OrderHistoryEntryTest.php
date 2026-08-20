@@ -4,7 +4,7 @@ namespace BillbeeDe\Tests\BillbeeAPI\Model;
 
 use BillbeeDe\BillbeeAPI\Model\OrderHistoryEntry;
 use BillbeeDe\Tests\BillbeeAPI\SerializerTestCase;
-use DateTime;
+use DateTimeImmutable;
 
 class OrderHistoryEntryTest extends SerializerTestCase
 {
@@ -16,7 +16,7 @@ class OrderHistoryEntryTest extends SerializerTestCase
     public static function getExpectedObject(): OrderHistoryEntry
     {
         return new OrderHistoryEntry(
-            created: new DateTime("2022-07-22T09:54:00+00:00"),
+            created: new DateTimeImmutable("2022-07-22T09:54:00+00:00"),
             eventTypeName: "Auftrag eingelesen",
             text: "Der Auftrag wurde eingelesen",
             employeeName: "max",

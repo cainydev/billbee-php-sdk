@@ -4,38 +4,27 @@ declare(strict_types=1);
 
 namespace BillbeeDe\BillbeeAPI\Model;
 
-use DateTimeInterface;
-use JMS\Serializer\Annotation as Serializer;
+use BillbeeDe\BillbeeAPI\Serialization\Attribute\BillbeeDateFormat;
+use BillbeeDe\BillbeeAPI\Serialization\Attribute\BillbeeProperty;
+use DateTimeImmutable;
 
 final class InvoiceDocument
 {
     public function __construct(
-        #[Serializer\Type("string")]
-        #[Serializer\SerializedName("OrderNumber")]
         public ?string $orderNumber,
 
-        #[Serializer\Type("string")]
-        #[Serializer\SerializedName("InvoiceNumber")]
         public ?string $invoiceNumber = null,
 
-        #[Serializer\Type("string")]
-        #[Serializer\SerializedName("PDFData")]
+        #[BillbeeProperty('PDFData')]
         public ?string $pdfData = null,
 
-        #[Serializer\Type("DateTimeInterface<'Y-m-d\TH:i:s.v'>")]
-        #[Serializer\SerializedName("InvoiceDate")]
-        public ?DateTimeInterface $invoiceDate = null,
+        #[BillbeeDateFormat('Y-m-d\TH:i:s.v')]
+        public ?DateTimeImmutable $invoiceDate = null,
 
-        #[Serializer\Type("float")]
-        #[Serializer\SerializedName("TotalGross")]
         public float $totalGross = 0.00,
 
-        #[Serializer\Type("float")]
-        #[Serializer\SerializedName("TotalNet")]
         public float $totalNet = 0.00,
 
-        #[Serializer\Type("string")]
-        #[Serializer\SerializedName("PdfDownloadUrl")]
         public ?string $pdfDownloadUrl = null,
     ) {
     }

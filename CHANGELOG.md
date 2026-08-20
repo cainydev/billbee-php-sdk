@@ -1,5 +1,61 @@
 # Changelog
 
+## v4.0.0
+
+A full modernization of the SDK. See [UPGRADING.md](./UPGRADING.md) for migration
+instructions.
+
+### Breaking changes
+- **Requires PHP 8.3+** (was 8.2).
+- `Client` is now `Billbee`; `ClientConfiguration` is now `Config`.
+- **PSR-18 transport.** Guzzle is no longer a hard dependency — inject any PSR-18
+  client, or let one be auto-discovered.
+- **Dropped `jms/serializer`** in favour of `symfony/serializer`. Wire formats are
+  unchanged.
+- **All 24 `Get*Response` classes replaced** by a single generic
+  `BillbeeResponse<T>`, which is iterable and countable.
+- **API errors now throw.** A non-zero `ErrorCode` in the response envelope raises
+  `ApiException` instead of being silently returned and ignored.
+- **New exception hierarchy** rooted at `BillbeeException`. `ConnectionException`,
+  `QuotaExceededException`, and `InvalidIdException` are removed in favour of
+  `TransportException`, `RateLimitException`, and `NotFoundException`.
+- List endpoints take immutable query objects instead of long positional
+  parameter lists.
+- Removed the `dateTimeClass` config option — dates are always
+  `DateTimeImmutable`. The option was already non-functional.
+- Removed the `verifySSL` config option — TLS settings belong to the injected
+  PSR-18 client.
+- Config's `withLogger()` / `withDateTimeClass()` / `withRequestLogging()` are
+  replaced by a single generic `with(...$overrides)`.
+- Unknown enum values and unparseable dates now throw `SerializationException`
+  instead of silently falling back to a default or `null`.
+
+### Added
+- **Automatic retries** for 429 and 5xx with exponential backoff, full jitter, and
+  `Retry-After` support. Non-idempotent requests are only retried when it is safe
+  to do so.
+- **Client-side rate limiting** via a token bucket, keeping you under quota.
+- **Lazy auto-pagination**: every list endpoint gained an `all*()` generator that
+  walks all pages at constant memory.
+- **Webhook signature verification** (`WebhookVerifier`) using timing-safe HMAC
+  comparison. Previously absent entirely. Note that Billbee does not publicly
+  document its signature scheme, so this assumes the de-facto standard
+  `HMAC-SHA256(rawBody, secret)`; override `expectedDigest()` if it differs.
+- Middleware pipeline for retry, rate limiting, logging, and user agent.
+- `requestId` captured on every exception for support escalation.
+- GitHub Actions CI across PHP 8.3, 8.4, and 8.5.
+
+### Fixed
+- **Credentials are redacted from logs.** v3 logged the full request options,
+  leaking HTTP Basic credentials and the API key into debug output.
+- Removed a stray `use T;` import in `Client.php` referencing a nonexistent class.
+- README documented `enableBatchMode()` / `executeBatch()`, which had already been
+  removed from the source — calling them was a fatal error.
+- Dates that failed to parse silently became `null`, hiding malformed payloads.
+- `getOrderByOrderNumber()` used `urlencode()` on a URL path segment, encoding
+  spaces as `+` rather than `%20`. An external order reference containing a space
+  resolved to the wrong URL. All path segments now use `rawurlencode()`.
+
 ## v2.2.1 (10 Oct 2023)
 Bugfixes:
 - `SoldProduct::getSkuOrId()` returns ?string [#71](https://github.com/billbeeio/billbee-php-sdk/issues/71)

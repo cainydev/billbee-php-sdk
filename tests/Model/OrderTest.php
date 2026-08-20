@@ -8,7 +8,7 @@ use BillbeeDe\BillbeeAPI\Model\OrderUser;
 use BillbeeDe\BillbeeAPI\Type\OrderState;
 use BillbeeDe\BillbeeAPI\Type\VatMode;
 use BillbeeDe\Tests\BillbeeAPI\SerializerTestCase;
-use DateTime;
+use DateTimeImmutable;
 
 class OrderTest extends SerializerTestCase
 {
@@ -22,7 +22,7 @@ class OrderTest extends SerializerTestCase
         $address = AddressTest::getExpectedObject();
         $comment = new Comment(
             id: 1,
-            created: new DateTime("2022-08-16T09:05:01.787Z"),
+            created: new DateTimeImmutable("2022-08-16T09:05:01.787Z"),
             fromCustomer: true,
             text: "test",
             name: "customer",
@@ -47,16 +47,16 @@ class OrderTest extends SerializerTestCase
             orderNumber: "Test",
             state: OrderState::ORDERED,
             vatMode: VatMode::DEFAULT,
-            createdAt: new DateTime("2022-07-22T00:00:00+00:00"),
-            shippedAt: new DateTime("2022-08-17T00:00:00+00:00"),
-            confirmedAt: new DateTime("2022-08-17T09:47:25+00:00"),
-            payedAt: new DateTime("2022-08-10T00:00:00+00:00"),
+            createdAt: new DateTimeImmutable("2022-07-22T00:00:00+00:00"),
+            shippedAt: new DateTimeImmutable("2022-08-17T00:00:00+00:00"),
+            confirmedAt: new DateTimeImmutable("2022-08-17T09:47:25+00:00"),
+            payedAt: new DateTimeImmutable("2022-08-10T00:00:00+00:00"),
             sellerComment: "Eigene Notizen zu der Bestellung",
             comments: [$comment],
             invoiceNumberPrefix: "RN-2022-00",
             invoiceNumberPostfix: "-xx",
             invoiceNumber: 83,
-            invoiceDate: new DateTime("2022-07-22T09:54:25+00:00"),
+            invoiceDate: new DateTimeImmutable("2022-07-22T09:54:25+00:00"),
             invoiceAddress: $address,
             shippingAddress: clone $address,
             paymentMethod: 22,
@@ -68,7 +68,7 @@ class OrderTest extends SerializerTestCase
             currency: "EUR",
             seller: $seller,
             buyer: clone $seller,
-            updatedAt: new DateTime("2022-08-17T09:47:25+00:00"),
+            updatedAt: new DateTimeImmutable("2022-08-17T09:47:25+00:00"),
             taxRate1: 19,
             taxRate2: 7,
             vatId: "1234",
@@ -94,7 +94,7 @@ class OrderTest extends SerializerTestCase
             rebateDifference: 15.18,
             shipments: [],
             historyEntries: [OrderHistoryEntryTest::getExpectedObject()],
-            lastModifiedAt: new DateTime("2022-08-17T09:47:25+00:00"),
+            lastModifiedAt: new DateTimeImmutable("2022-08-17T09:47:25+00:00"),
             apiAccountId: 92372,
             apiAccountName: "test",
             merchantVatId: "1234",

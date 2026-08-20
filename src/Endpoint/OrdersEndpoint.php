@@ -1,221 +1,172 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BillbeeDe\BillbeeAPI\Endpoint;
 
-use BillbeeDe\BillbeeAPI\ClientInterface;
-use BillbeeDe\BillbeeAPI\Exception\ConnectionException;
-use BillbeeDe\BillbeeAPI\Exception\QuotaExceededException;
+use BillbeeDe\BillbeeAPI\Http\ApiClient;
+use BillbeeDe\BillbeeAPI\Model\DeliveryNoteDocument;
+use BillbeeDe\BillbeeAPI\Model\InvoiceDocument;
+use BillbeeDe\BillbeeAPI\Model\MessageForCustomer;
 use BillbeeDe\BillbeeAPI\Model\Order;
 use BillbeeDe\BillbeeAPI\Model\Shipment;
-use BillbeeDe\BillbeeAPI\Model\MessageForCustomer;
-use BillbeeDe\BillbeeAPI\Response\AcknowledgeResponse;
-use BillbeeDe\BillbeeAPI\Response\GetOrdersResponse;
-use BillbeeDe\BillbeeAPI\Response\GetOrderResponse;
-use BillbeeDe\BillbeeAPI\Response\GetPatchableFieldsResponse;
-use BillbeeDe\BillbeeAPI\Response\CreateInvoiceResponse;
-use BillbeeDe\BillbeeAPI\Response\CreateDeliveryNoteResponse;
-use BillbeeDe\BillbeeAPI\Type\ArticleSource;
+use BillbeeDe\BillbeeAPI\Query\OrderQuery;
+use BillbeeDe\BillbeeAPI\Response\BillbeeResponse;
 use BillbeeDe\BillbeeAPI\Type\SendMode;
-use DateTimeInterface;
+use Generator;
 use InvalidArgumentException;
 
-readonly class OrdersEndpoint
+final readonly class OrdersEndpoint
 {
     public function __construct(
-        private ClientInterface $client,
+        private ApiClient $client,
     ) {
     }
 
     /**
-     * @param array<int> $shopId
-     * @param array<int> $orderStateId
-     * @param array<string> $tag
-     * @throws QuotaExceededException|ConnectionException
+     * @return BillbeeResponse<Order>
      */
-    public function getOrders(
-        int $page = 1,
-        int $pageSize = 50,
-        ?DateTimeInterface $minOrderDate = null,
-        ?DateTimeInterface $maxOrderDate = null,
-        array $shopId = [],
-        array $orderStateId = [],
-        array $tag = [],
-        ?int $minimumOrderId = null,
-        ?DateTimeInterface $modifiedAtMin = null,
-        ?DateTimeInterface $modifiedAtMax = null,
-        ArticleSource $articleTitleSource = ArticleSource::ORDER_POSITION,
-        bool $excludeTags = false,
-    ): GetOrdersResponse {
-        $query = [
-            'page' => max(1, $page),
-            'pageSize' => max(1, $pageSize),
-            'articleTitleSource' => $articleTitleSource,
-        ];
-        if ($minOrderDate) {
-            $query['minOrderDate'] = $minOrderDate->format('c');
-        }
-        if ($maxOrderDate) {
-            $query['maxOrderDate'] = $maxOrderDate->format('c');
-        }
-        if ($shopId) {
-            $query['shopId'] = array_values(array_unique($shopId));
-        }
-        if ($orderStateId) {
-            $query['orderStateId'] = array_values(array_unique($orderStateId));
-        }
-        if ($tag) {
-            $query['tag'] = array_values(array_unique($tag));
-        }
-        if ($minimumOrderId) {
-            $query['minimumBillBeeOrderId'] = $minimumOrderId;
-        }
-        if ($modifiedAtMin) {
-            $query['modifiedAtMin'] = $modifiedAtMin->format('c');
-        }
-        if ($modifiedAtMax) {
-            $query['modifiedAtMax'] = $modifiedAtMax->format('c');
-        }
-        if ($excludeTags) {
-            $query['excludeTags'] = 'true';
-        }
-
-        return $this->client->get('orders', GetOrdersResponse::class, $query);
-    }
-
-    /**
-     * @throws QuotaExceededException|ConnectionException
-     */
-    public function getPatchableFields(): GetPatchableFieldsResponse
+    public function getOrders(?OrderQuery $query = null): BillbeeResponse
     {
-        return $this->client->get('orders/PatchableFields', GetPatchableFieldsResponse::class);
+        return $this->client->getList('orders', Order::class, ($query ?? new OrderQuery())->toArray());
     }
 
     /**
-     * @throws QuotaExceededException|ConnectionException
+     * Every order matching the query, transparently walking all pages.
+     *
+     * @return Generator<int, Order>
      */
-    public function getOrder(int $id): GetOrderResponse
+    public function allOrders(?OrderQuery $query = null): Generator
     {
-        return $this->client->get("orders/$id", GetOrderResponse::class);
+        $query ??= new OrderQuery();
+
+        return $this->client->paginate('orders', Order::class, $query->toArray(), $query->getPageSize());
     }
 
     /**
-     * @throws QuotaExceededException|ConnectionException
+     * @return BillbeeResponse<string>
      */
-    public function getOrderByOrderNumber(string $extRef): GetOrderResponse
+    public function getPatchableFields(): BillbeeResponse
     {
-        $ref = urlencode($extRef);
-        return $this->client->get("orders/findbyextref/$ref", GetOrderResponse::class);
+        return $this->client->getStringList('orders/PatchableFields');
     }
 
     /**
-     * @throws QuotaExceededException|ConnectionException
+     * @return BillbeeResponse<Order>
      */
-    public function createOrder(Order $order, int $shopId): ?GetOrderResponse
+    public function getOrder(int $id): BillbeeResponse
     {
-        $payload = $this->client->getSerializer()->serialize($order, 'json');
-        return $this->client->post("orders?shopId=$shopId", GetOrderResponse::class, $payload);
+        return $this->client->get("orders/{$id}", Order::class);
     }
 
     /**
-     * @param array<string> $tags
-     * @throws QuotaExceededException|ConnectionException
+     * @return BillbeeResponse<Order>
      */
-    public function addOrderTags(int $orderId, array $tags = []): ?AcknowledgeResponse
+    public function getOrderByOrderNumber(string $extRef): BillbeeResponse
     {
-        return $this->client->post("orders/$orderId/tags", AcknowledgeResponse::class, json_encode(['Tags' => $tags]));
+        return $this->client->get('orders/findbyextref/' . rawurlencode($extRef), Order::class);
     }
 
     /**
-     * @throws QuotaExceededException|ConnectionException
+     * @return BillbeeResponse<Order>
      */
+    public function createOrder(Order $order, int $shopId): BillbeeResponse
+    {
+        return $this->client->post('orders', Order::class, $order, ['shopId' => $shopId]);
+    }
+
+    /**
+     * @param list<string> $tags
+     * @return BillbeeResponse<null>
+     */
+    public function addOrderTags(int $orderId, array $tags = []): BillbeeResponse
+    {
+        return $this->client->post("orders/{$orderId}/tags", null, ['Tags' => $tags]);
+    }
+
     public function addOrderShipment(int $orderId, Shipment $shipment): bool
     {
-        $payload = $this->client->getSerializer()->serialize($shipment, 'json');
-        $res = $this->client->post("orders/$orderId/shipment", AcknowledgeResponse::class, $payload);
-        return $res->errorCode === 0;
+        $this->client->post("orders/{$orderId}/shipment", null, $shipment);
+
+        // A non-zero ErrorCode now raises ApiException, so reaching here is success.
+        return true;
     }
 
     /**
-     * @throws QuotaExceededException|ConnectionException
+     * @return BillbeeResponse<DeliveryNoteDocument>
      */
-    public function createDeliveryNote(int $orderId, bool $includePdf = false): CreateDeliveryNoteResponse
+    public function createDeliveryNote(int $orderId, bool $includePdf = false): BillbeeResponse
     {
-        $uri = "orders/CreateDeliveryNote/$orderId?includePdf=" . ($includePdf ? 'True' : 'False');
-        return $this->client->post($uri, CreateDeliveryNoteResponse::class);
+        return $this->client->post(
+            "orders/CreateDeliveryNote/{$orderId}",
+            DeliveryNoteDocument::class,
+            query: ['includePdf' => $includePdf ? 'True' : 'False'],
+        );
     }
 
     /**
-     * @throws QuotaExceededException|ConnectionException
+     * @return BillbeeResponse<InvoiceDocument>
      */
     public function createInvoice(
         int $orderId,
         bool $includePdf = false,
         ?int $templateId = null,
         ?int $sendToCloudId = null,
-    ): CreateInvoiceResponse {
-        $uri = "orders/CreateInvoice/$orderId?includeInvoicePdf=" . ($includePdf ? 'True' : 'False');
-        if ($templateId) {
-            $uri .= "&templateId=$templateId";
-        }
-        if ($sendToCloudId) {
-            $uri .= "&sendToCloudId=$sendToCloudId";
-        }
-        return $this->client->post($uri, CreateInvoiceResponse::class);
+    ): BillbeeResponse {
+        return $this->client->post(
+            "orders/CreateInvoice/{$orderId}",
+            InvoiceDocument::class,
+            query: array_filter([
+                'includeInvoicePdf' => $includePdf ? 'True' : 'False',
+                'templateId' => $templateId,
+                'sendToCloudId' => $sendToCloudId,
+            ], static fn (mixed $v): bool => $v !== null),
+        );
     }
 
-    /**
-     * @throws QuotaExceededException|ConnectionException
-     */
     public function sendMessage(int $orderId, MessageForCustomer $message): bool
     {
-        if (count($message->subject) === 0) {
-            throw new InvalidArgumentException("You have to specify a message subject");
-        }
-        if (count($message->body) === 0) {
-            throw new InvalidArgumentException("You have to specify a message body");
-        }
-        if ($message->sendMode === SendMode::EXTERNAL_EMAIL && empty($message->alternativeEmailAddress)) {
-            throw new InvalidArgumentException("With sendMode == 4 you must specify an alternativeEmailAddress");
-        }
-        if ($message->sendMode !== SendMode::EXTERNAL_EMAIL
-            && !empty($message->alternativeEmailAddress)
-        ) {
-            $this->client->getLogger()->warning("The alternative email address is ignored because sendMode != " . SendMode::EXTERNAL_EMAIL->name);
+        if ($message->subject === []) {
+            throw new InvalidArgumentException('You have to specify a message subject.');
         }
 
-        $payload = $this->client->getSerializer()->serialize($message, 'json');
-        $res = $this->client->post("orders/$orderId/send-message", AcknowledgeResponse::class, $payload);
-        return $res->errorCode === 0;
+        if ($message->body === []) {
+            throw new InvalidArgumentException('You have to specify a message body.');
+        }
+
+        if ($message->sendMode === SendMode::EXTERNAL_EMAIL && $message->alternativeEmailAddress === '') {
+            throw new InvalidArgumentException(
+                'With sendMode EXTERNAL_EMAIL you must specify an alternativeEmailAddress.',
+            );
+        }
+
+        $this->client->post("orders/{$orderId}/send-message", null, $message);
+
+        return true;
     }
 
     /**
-     * @param array<string> $tags
-     * @throws QuotaExceededException|ConnectionException
+     * @param list<string> $tags
+     * @return BillbeeResponse<null>
      */
-    public function setOrderTags(int $orderId, array $tags = []): AcknowledgeResponse
+    public function setOrderTags(int $orderId, array $tags = []): BillbeeResponse
     {
-        return $this->client->put("orders/$orderId/tags", AcknowledgeResponse::class, json_encode(['Tags' => $tags]));
+        return $this->client->put("orders/{$orderId}/tags", null, ['Tags' => $tags]);
     }
 
-    /**
-     * @throws QuotaExceededException|ConnectionException
-     */
     public function setOrderState(int $orderId, int $newState): bool
     {
-        $res = $this->client->put(
-            "orders/$orderId/orderstate",
-            AcknowledgeResponse::class,
-            json_encode(['NewStateId' => $newState]),
-        );
-        return $res->errorCode === 0;
+        $this->client->put("orders/{$orderId}/orderstate", null, ['NewStateId' => $newState]);
+
+        return true;
     }
 
     /**
      * @param array<string, mixed> $fields
-     * @throws QuotaExceededException|ConnectionException
+     * @return BillbeeResponse<Order>
      */
-    public function patchOrder(int $orderId, array $fields): ?GetOrderResponse
+    public function patchOrder(int $orderId, array $fields): BillbeeResponse
     {
-        return $this->client->patch("orders/$orderId", GetOrderResponse::class, $fields);
+        return $this->client->patch("orders/{$orderId}", Order::class, $fields);
     }
 }
