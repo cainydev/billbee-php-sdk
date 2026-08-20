@@ -1,6 +1,6 @@
-[![Packagist](https://img.shields.io/packagist/v/cainy/billbee-api.svg)](https://packagist.org/packages/cainy/billbee-api)
+[![Packagist](https://img.shields.io/packagist/v/cainy/billbee-php-sdk.svg)](https://packagist.org/packages/cainy/billbee-php-sdk)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
-[![PHP Version](https://img.shields.io/packagist/php-v/cainy/billbee-api.svg)](https://packagist.org/packages/cainy/billbee-api)
+[![PHP Version](https://img.shields.io/packagist/php-v/cainy/billbee-php-sdk.svg)](https://packagist.org/packages/cainy/billbee-php-sdk)
 
 # Billbee API SDK for PHP
 
@@ -26,7 +26,7 @@ Upgrading from v3? See [UPGRADING.md](./UPGRADING.md).
 ## Install
 
 ```bash
-composer require cainy/billbee-api
+composer require cainy/billbee-php-sdk
 ```
 
 If your project doesn't already ship a PSR-18 client, add one:

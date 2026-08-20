@@ -1,5 +1,5 @@
 {
-  "name": "cainy/billbee-api",
+  "name": "cainy/billbee-php-sdk",
   "description": "A modern PHP SDK for the Billbee API",
   "type": "library",
   "keywords": [

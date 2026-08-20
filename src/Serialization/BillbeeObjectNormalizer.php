@@ -40,6 +40,7 @@ final class BillbeeObjectNormalizer implements NormalizerInterface, Denormalizer
 
     /**
      * @param array<string, mixed> $context
+     * @return \ArrayObject<string, mixed>|array<mixed>|string|int|float|bool|null
      */
     public function normalize(mixed $data, ?string $format = null, array $context = []): \ArrayObject|array|string|int|float|bool|null
     {

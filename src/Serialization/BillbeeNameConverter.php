@@ -23,14 +23,14 @@ final class BillbeeNameConverter implements NameConverterInterface
     /**
      * class => [phpName => wireName]
      *
-     * @var array<class-string, array<string, string>>
+     * @var array<string, array<string, string>>
      */
     private static array $toWire = [];
 
     /**
      * class => [wireName => phpName]
      *
-     * @var array<class-string, array<string, string>>
+     * @var array<string, array<string, string>>
      */
     private static array $toPhp = [];
 
@@ -86,7 +86,10 @@ final class BillbeeNameConverter implements NameConverterInterface
     /**
      * Resolve (and cache) the phpName => wireName map for a class.
      *
-     * @param class-string $class
+     * The name-converter interface hands us an arbitrary ?string, so this
+     * accepts any string and returns an empty map for anything unresolvable.
+     *
+     * @param string $class
      * @return array<string, string>
      */
     public static function mapFor(string $class): array
