@@ -13,7 +13,7 @@ use Throwable;
  *
  * Instances only ever come out of {@see WebhookVerifier::parse()}, which
  * verifies the HMAC signature *before* decoding. Constructing one directly from
- * an untrusted body bypasses that check — don't.
+ * an untrusted body bypasses that check.
  *
  * `$payload` is the full decoded envelope, so anything this object does not
  * promote to a named property is still reachable.
@@ -88,8 +88,6 @@ final readonly class WebhookEvent
 
             $value = $lookup[$key];
 
-            // Ints are accepted because Billbee sends numeric ids unquoted in
-            // some payloads; bools/arrays are not a plausible id or type.
             if (is_string($value) && $value !== '') {
                 return $value;
             }
@@ -123,7 +121,6 @@ final readonly class WebhookEvent
                 return $value;
             }
 
-            // Unix timestamp, seconds.
             if (is_int($value)) {
                 return (new DateTimeImmutable())->setTimestamp($value);
             }

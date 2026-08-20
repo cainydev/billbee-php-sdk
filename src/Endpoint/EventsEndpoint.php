@@ -4,34 +4,27 @@ declare(strict_types=1);
 
 namespace BillbeeDe\BillbeeAPI\Endpoint;
 
-use BillbeeDe\BillbeeAPI\Http\ApiClient;
 use BillbeeDe\BillbeeAPI\Model\Event;
 use BillbeeDe\BillbeeAPI\Query\EventQuery;
-use BillbeeDe\BillbeeAPI\Response\BillbeeResponse;
-use Generator;
+use BillbeeDe\BillbeeAPI\Query\Query;
 
-final readonly class EventsEndpoint
+/**
+ * @extends ResourceCollection<Event>
+ */
+final class EventsEndpoint extends ResourceCollection
 {
-    public function __construct(
-        private ApiClient $client,
-    ) {
+    protected function path(): string
+    {
+        return 'events';
     }
 
-    /**
-     * @return BillbeeResponse<Event>
-     */
-    public function getEvents(?EventQuery $query = null): BillbeeResponse
+    protected function model(): string
     {
-        return $this->client->getList('events', Event::class, ($query ?? new EventQuery())->toArray());
+        return Event::class;
     }
 
-    /**
-     * @return Generator<int, Event>
-     */
-    public function allEvents(?EventQuery $query = null): Generator
+    protected function defaultQuery(): Query
     {
-        $query ??= new EventQuery();
-
-        return $this->client->paginate('events', Event::class, $query->toArray(), $query->getPageSize());
+        return new EventQuery();
     }
 }

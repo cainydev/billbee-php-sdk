@@ -56,7 +56,7 @@ final class SearchEndpointTest extends TestCase
     }
 
     #[Test]
-    public function searchParsesTheThreeResultLists(): void
+    public function searchReturnsTheResultModel(): void
     {
         $this->transport->push(json_encode([
             'ErrorCode' => 0,
@@ -65,14 +65,14 @@ final class SearchEndpointTest extends TestCase
             'Customers' => [['Id' => 3, 'Name' => 'c']],
         ], JSON_THROW_ON_ERROR));
 
-        $response = $this->endpoint->search('x');
+        $result = $this->endpoint->search('x');
 
-        self::assertInstanceOf(SearchResult::class, $response->data);
-        self::assertCount(1, $response->data->products);
-        self::assertCount(1, $response->data->orders);
-        self::assertCount(1, $response->data->customers);
-        self::assertSame('S1', $response->data->products[0]->sku);
-        self::assertFalse($response->data->isEmpty());
+        self::assertInstanceOf(SearchResult::class, $result);
+        self::assertCount(1, $result->products);
+        self::assertCount(1, $result->orders);
+        self::assertCount(1, $result->customers);
+        self::assertSame('S1', $result->products[0]->sku);
+        self::assertFalse($result->isEmpty());
     }
 
     #[Test]
@@ -80,9 +80,9 @@ final class SearchEndpointTest extends TestCase
     {
         $this->transport->push('{"ErrorCode":0}');
 
-        $response = $this->endpoint->search('nothing');
+        $result = $this->endpoint->search('nothing');
 
-        self::assertInstanceOf(SearchResult::class, $response->data);
-        self::assertTrue($response->data->isEmpty());
+        self::assertInstanceOf(SearchResult::class, $result);
+        self::assertTrue($result->isEmpty());
     }
 }

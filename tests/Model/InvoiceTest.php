@@ -7,6 +7,7 @@ use BillbeeDe\BillbeeAPI\Model\InvoiceAdditionalFee;
 use BillbeeDe\BillbeeAPI\Model\InvoicePosition;
 use BillbeeDe\BillbeeAPI\Model\VatFlags;
 use BillbeeDe\BillbeeAPI\Type\InvoiceType;
+use BillbeeDe\BillbeeAPI\Type\PaymentType;
 use BillbeeDe\BillbeeAPI\Type\VatMode;
 use BillbeeDe\Tests\BillbeeAPI\SerializerTestCase;
 use DateTimeImmutable;
@@ -72,7 +73,7 @@ class InvoiceTest extends SerializerTestCase
             totalNet: 133.41,
             totalGross: 158.76,
             currency: "EUR",
-            paymentTypeId: 22,
+            paymentTypeId: PaymentType::OTHER,
             orderNumber: "Test",
             transactionId: "txid",
             email: "max@mustermann.tld",

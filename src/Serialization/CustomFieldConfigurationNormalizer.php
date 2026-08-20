@@ -52,6 +52,9 @@ final class CustomFieldConfigurationNormalizer implements
         return $normalized;
     }
 
+    /**
+     * @param array<string, mixed> $context
+     */
     public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
     {
         return $data instanceof CustomFieldDefinition && !($context[self::SENTINEL] ?? false);
@@ -76,17 +79,21 @@ final class CustomFieldConfigurationNormalizer implements
         return $this->denormalizer->denormalize($data, $type, $format, $context);
     }
 
+    /**
+     * @param array<string, mixed> $context
+     */
     public function supportsDenormalization(mixed $data, string $type, ?string $format = null, array $context = []): bool
     {
         return is_a($type, CustomFieldDefinition::class, true) && !($context[self::SENTINEL] ?? false);
     }
 
     /**
+     * Marked uncacheable because support depends on the context sentinel.
+     *
      * @return array<class-string|string, bool>
      */
     public function getSupportedTypes(?string $format): array
     {
-        // Not cacheable: support depends on the context sentinel.
         return [CustomFieldDefinition::class => false];
     }
 

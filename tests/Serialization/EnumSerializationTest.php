@@ -77,7 +77,8 @@ final class EnumSerializationTest extends TestCase
     #[Test]
     public function itDoesNotSilentlyFallBackToTheDefaultCase(): void
     {
-        // v3 quietly produced OrderState::ORDERED here, hiding real API drift.
+        // An unmapped value must throw rather than fall back to a default case,
+        // which would hide real API drift.
         $thrown = false;
 
         try {

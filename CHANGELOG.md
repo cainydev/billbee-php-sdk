@@ -8,35 +8,62 @@ instructions.
 ### Breaking changes
 - **Requires PHP 8.3+** (was 8.2).
 - `Client` is now `Billbee`; `ClientConfiguration` is now `Config`.
-- **PSR-18 transport.** Guzzle is no longer a hard dependency — inject any PSR-18
+- **PSR-18 transport.** Guzzle is no longer a hard dependency. Inject any PSR-18
   client, or let one be auto-discovered.
 - **Dropped `jms/serializer`** in favour of `symfony/serializer`. Wire formats are
   unchanged.
-- **All 24 `Get*Response` classes replaced** by a single generic
-  `BillbeeResponse<T>`, which is iterable and countable.
+- **All 24 `Get*Response` classes removed.** Single reads return the model;
+  `page()` returns a generic `BillbeeResponse<T>` when paging metadata is needed.
 - **API errors now throw.** A non-zero `ErrorCode` in the response envelope raises
   `ApiException` instead of being silently returned and ignored.
 - **New exception hierarchy** rooted at `BillbeeException`. `ConnectionException`,
   `QuotaExceededException`, and `InvalidIdException` are removed in favour of
   `TransportException`, `RateLimitException`, and `NotFoundException`.
-- List endpoints take immutable query objects instead of long positional
-  parameter lists.
-- Removed the `dateTimeClass` config option — dates are always
+- List endpoints take immutable query objects via `where()` instead of long
+  positional parameter lists.
+- Removed the `dateTimeClass` config option. Dates are always
   `DateTimeImmutable`. The option was already non-functional.
-- Removed the `verifySSL` config option — TLS settings belong to the injected
+- Removed the `verifySSL` config option, TLS settings belong to the injected
   PSR-18 client.
 - Config's `withLogger()` / `withDateTimeClass()` / `withRequestLogging()` are
   replaced by a single generic `with(...$overrides)`.
 - Unknown enum values and unparseable dates now throw `SerializationException`
   instead of silently falling back to a default or `null`.
 
+### API surface
+
+The public API is built around lazy collections. An endpoint is the collection:
+`foreach ($billbee->orders())` walks every page. Building or filtering a
+collection performs no HTTP request; pages are fetched as you iterate and stop
+when you `break`.
+
+- Method names no longer repeat the resource. `orders()->getOrders()` is
+  `foreach ($billbee->orders())`, `getOrder(1)` is `find(1)`,
+  `deleteWebHookById($id)` and `deleteWebHook($h)` collapse into
+  `delete(WebHook|string)`.
+- Single reads return the model. `find()` returns an `Order`, not an envelope.
+  `findOrNull()` returns null instead of throwing on 404.
+- `page()` returns `BillbeeResponse<T>` when you need paging metadata.
+- `count()` reads `totalRows` from a single row request rather than traversing.
+- `where()` applies an immutable query and returns a new collection.
+- Nested resources are collections too: `customers()->addresses($id)`.
+- Writes return `void` rather than `bool`. Since v4 throws on failure, a boolean
+  that could only ever be `true` carried no information.
+- `webHooks()` is now `webhooks()`.
+- Backed enums replace raw scalars wherever the value set is fixed:
+  `setState(int, OrderState)`, `Shipment::$carrierId`, `Product::$condition`,
+  `Payment::$paymentMethod`, `Order::$paymentMethod`, `Invoice::$paymentTypeId`.
+  Fields backed by an open vendor list stay strings and expose a typed
+  `partner(): ?Partner` accessor, because a strict enum would reject legitimate
+  new values.
+
 ### Added
 - **Automatic retries** for 429 and 5xx with exponential backoff, full jitter, and
   `Retry-After` support. Non-idempotent requests are only retried when it is safe
   to do so.
 - **Client-side rate limiting** via a token bucket, keeping you under quota.
-- **Lazy auto-pagination**: every list endpoint gained an `all*()` generator that
-  walks all pages at constant memory.
+- **Lazy auto-pagination**: endpoints are iterable collections that walk every
+  page at constant memory.
 - **Webhook signature verification** (`WebhookVerifier`) using timing-safe HMAC
   comparison. Previously absent entirely. Note that Billbee does not publicly
   document its signature scheme, so this assumes the de-facto standard
@@ -50,7 +77,7 @@ instructions.
   leaking HTTP Basic credentials and the API key into debug output.
 - Removed a stray `use T;` import in `Client.php` referencing a nonexistent class.
 - README documented `enableBatchMode()` / `executeBatch()`, which had already been
-  removed from the source — calling them was a fatal error.
+  removed from the source. Calling them was a fatal error.
 - Dates that failed to parse silently became `null`, hiding malformed payloads.
 - `getOrderByOrderNumber()` used `urlencode()` on a URL path segment, encoding
   spaces as `+` rather than `%20`. An external order reference containing a space

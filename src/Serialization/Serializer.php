@@ -68,6 +68,9 @@ final readonly class Serializer implements SerializerInterface
     /**
      * Denormalize an already-decoded value (array/scalar) into a model.
      *
+     * A SerializationException from a nested normalizer is rethrown as-is,
+     * because it already names the offending value.
+     *
      * @template T of object
      * @param class-string<T> $type
      * @return T
@@ -82,8 +85,6 @@ final readonly class Serializer implements SerializerInterface
 
             return $object;
         } catch (\Throwable $e) {
-            // Nested normalizers already raise SerializationException with a
-            // precise message (bad date, unknown enum) — let those through.
             if ($e instanceof SerializationException) {
                 throw $e;
             }

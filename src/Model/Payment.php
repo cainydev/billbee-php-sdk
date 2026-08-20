@@ -19,7 +19,7 @@ final class Payment
         public ?DateTimeImmutable $payDate = null,
 
         #[BillbeeProperty('PaymentType')]
-        public ?int $paymentMethod = null,
+        public ?PaymentType $paymentMethod = null,
 
         public ?string $sourceTechnology = null,
 

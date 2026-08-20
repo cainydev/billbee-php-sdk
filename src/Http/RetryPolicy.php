@@ -25,13 +25,16 @@ final readonly class RetryPolicy
     /**
      * @param int $attempt 1-based number of the attempt that just failed.
      */
+    /**
+     * A null $statusCode means nothing reached the server, so the request is
+     * safe to repeat whenever it failed with a throwable.
+     */
     public function shouldRetry(int $attempt, ?int $statusCode, ?Throwable $e): bool
     {
         if ($attempt >= $this->maxAttempts) {
             return false;
         }
 
-        // Pre-send connection failure: nothing reached the server, safe to repeat.
         if ($statusCode === null) {
             return $e !== null;
         }
@@ -62,7 +65,6 @@ final readonly class RetryPolicy
             return $computed;
         }
 
-        // Full jitter: uniform in [0, computed].
         return $computed * (random_int(0, PHP_INT_MAX) / PHP_INT_MAX);
     }
 }

@@ -7,8 +7,8 @@ namespace BillbeeDe\Tests\BillbeeAPI\Support;
 use Psr\Log\AbstractLogger;
 
 /**
- * PSR-3 logger that captures every record so tests can assert on what was — and
- * more importantly was NOT — written.
+ * PSR-3 logger that captures every record so tests can assert on what was, and
+ * more importantly was NOT, written.
  */
 final class CollectingLogger extends AbstractLogger
 {
@@ -28,7 +28,7 @@ final class CollectingLogger extends AbstractLogger
     }
 
     /**
-     * Every record flattened into one searchable blob — the strongest way to prove
+     * Every record flattened into one searchable blob, the strongest way to prove
      * a secret never leaked into ANY field, however nested.
      */
     public function dump(): string

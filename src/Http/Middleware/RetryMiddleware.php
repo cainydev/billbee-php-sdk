@@ -73,14 +73,16 @@ final readonly class RetryMiddleware implements MiddlewareInterface
         }
     }
 
+    /**
+     * Non-idempotent methods replay only on 429, where the server states
+     * outright that it did not process the request.
+     */
     private function shouldRetryResponse(RequestInterface $request, int $attempt, int $status): bool
     {
         if (!$this->policy->shouldRetry($attempt, $status, null)) {
             return false;
         }
 
-        // Non-idempotent methods replay only on 429, where the server states
-        // outright that it did not process the request.
         if (!$this->isIdempotent($request) && $status !== 429) {
             return false;
         }
@@ -88,6 +90,12 @@ final readonly class RetryMiddleware implements MiddlewareInterface
         return true;
     }
 
+    /**
+     * For non-idempotent methods only a failure that provably happened BEFORE
+     * the request was put on the wire is safe to replay. PSR-18 models that as
+     * RequestExceptionInterface (malformed request, never sent), whereas a
+     * NetworkExceptionInterface may have been sent and lost its response.
+     */
     private function shouldRetryThrowable(RequestInterface $request, int $attempt, Throwable $e): bool
     {
         if (!$this->policy->shouldRetry($attempt, null, $e)) {
@@ -98,10 +106,6 @@ final readonly class RetryMiddleware implements MiddlewareInterface
             return true;
         }
 
-        // For POST/PATCH only a failure that provably happened BEFORE the request
-        // was put on the wire is safe to replay. PSR-18 models that as
-        // RequestExceptionInterface (malformed request, never sent). A
-        // NetworkExceptionInterface may have been sent and lost its response.
         return $e instanceof RequestExceptionInterface
             && !$e instanceof NetworkExceptionInterface;
     }
@@ -140,7 +144,7 @@ final readonly class RetryMiddleware implements MiddlewareInterface
 
     private function parseHttpDate(string $value): ?DateTimeImmutable
     {
-        // IMF-fixdate spelled out rather than DATE_RFC7231, which PHP 8.5 deprecates.
+        // IMF-fixdate is spelled out because DATE_RFC7231 is deprecated in PHP 8.5.
         $formats = ['D, d M Y H:i:s \G\M\T', DATE_RFC850, DATE_RFC1123, 'D M j H:i:s Y'];
 
         foreach ($formats as $format) {

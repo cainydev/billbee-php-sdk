@@ -4,84 +4,97 @@ declare(strict_types=1);
 
 namespace BillbeeDe\BillbeeAPI\Endpoint;
 
-use BillbeeDe\BillbeeAPI\Http\ApiClient;
+use BillbeeDe\BillbeeAPI\Exception\NotFoundException;
 use BillbeeDe\BillbeeAPI\Model\WebHook;
 use BillbeeDe\BillbeeAPI\Model\WebHookFilter;
-use BillbeeDe\BillbeeAPI\Response\BillbeeResponse;
+use BillbeeDe\BillbeeAPI\Query\PageQuery;
+use BillbeeDe\BillbeeAPI\Query\Query;
 use InvalidArgumentException;
 
-final readonly class WebHooksEndpoint
+/**
+ * @extends ResourceCollection<WebHook>
+ */
+final class WebHooksEndpoint extends ResourceCollection
 {
-    public function __construct(
-        private ApiClient $client,
-    ) {
+    protected function path(): string
+    {
+        return 'webhooks';
+    }
+
+    protected function model(): string
+    {
+        return WebHook::class;
+    }
+
+    protected function defaultQuery(): Query
+    {
+        return new PageQuery();
     }
 
     /**
-     * @return BillbeeResponse<WebHook>
+     * @throws NotFoundException when no webhook has this id.
      */
-    public function getWebHooks(): BillbeeResponse
+    public function find(string $id): WebHook
     {
-        return $this->client->getList('webhooks', WebHook::class);
+        return self::unwrap(
+            $this->client->get('webhooks/' . rawurlencode($id), WebHook::class),
+            'webhook',
+            $id,
+        );
     }
 
     /**
-     * @return BillbeeResponse<WebHook>
+     * {@see self::find()} without the try/catch: null instead of a 404.
      */
-    public function getWebHook(string $id): BillbeeResponse
+    public function findOrNull(string $id): ?WebHook
     {
-        return $this->client->get('webhooks/' . rawurlencode($id), WebHook::class);
+        try {
+            return $this->find($id);
+        } catch (NotFoundException) {
+            return null;
+        }
     }
 
     /**
-     * @return BillbeeResponse<WebHookFilter>
+     * The filter names a webhook may subscribe to. Not paged by the API.
+     *
+     * @return list<WebHookFilter>
      */
-    public function getWebHookFilters(): BillbeeResponse
+    public function filters(): array
     {
-        return $this->client->getList('webhooks/filters', WebHookFilter::class);
+        return $this->client->getList('webhooks/filters', WebHookFilter::class)->all();
+    }
+
+    public function create(WebHook $webHook): WebHook
+    {
+        return self::unwrap($this->client->post('webhooks', WebHook::class, $webHook), 'webhook');
+    }
+
+    public function update(WebHook $webHook): void
+    {
+        $this->client->put('webhooks/' . rawurlencode(self::idOf($webHook)), null, $webHook);
     }
 
     /**
-     * @return BillbeeResponse<WebHook>
+     * Delete one webhook, by model or by bare id.
      */
-    public function createWebHook(WebHook $webHook): BillbeeResponse
+    public function delete(WebHook|string $webHook): void
     {
-        return $this->client->post('webhooks', WebHook::class, $webHook);
-    }
+        $id = $webHook instanceof WebHook ? self::idOf($webHook) : $webHook;
 
-    public function updateWebHook(WebHook $webHook): bool
-    {
-        $id = self::requireId($webHook);
-
-        $this->client->put('webhooks/' . rawurlencode($id), null, $webHook);
-
-        return true;
-    }
-
-    public function deleteAllWebHooks(): bool
-    {
-        $this->client->delete('webhooks');
-
-        return true;
-    }
-
-    public function deleteWebHookById(string $id): bool
-    {
         if ($id === '') {
             throw new InvalidArgumentException('The id of the webHook cannot be empty.');
         }
 
         $this->client->delete('webhooks/' . rawurlencode($id));
-
-        return true;
     }
 
-    public function deleteWebHook(WebHook $webHook): bool
+    public function deleteAll(): void
     {
-        return $this->deleteWebHookById(self::requireId($webHook));
+        $this->client->delete('webhooks');
     }
 
-    private static function requireId(WebHook $webHook): string
+    private static function idOf(WebHook $webHook): string
     {
         if ($webHook->id === null || $webHook->id === '') {
             throw new InvalidArgumentException('The id of the webHook cannot be empty.');

@@ -7,6 +7,7 @@ namespace BillbeeDe\BillbeeAPI\Model;
 use BillbeeDe\BillbeeAPI\Serialization\Attribute\BillbeeDateFormat;
 use BillbeeDe\BillbeeAPI\Serialization\Attribute\BillbeeProperty;
 use BillbeeDe\BillbeeAPI\Type\InvoiceType;
+use BillbeeDe\BillbeeAPI\Type\PaymentType;
 use BillbeeDe\BillbeeAPI\Type\VatMode;
 use DateTimeImmutable;
 
@@ -39,7 +40,7 @@ final class Invoice
 
         public ?string $currency = 'EUR',
 
-        public ?int $paymentTypeId = null,
+        public ?PaymentType $paymentTypeId = null,
 
         public ?string $orderNumber = null,
 

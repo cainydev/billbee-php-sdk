@@ -6,6 +6,7 @@ namespace BillbeeDe\Tests\BillbeeAPI\Endpoint;
 
 use BillbeeDe\BillbeeAPI\Endpoint\EventsEndpoint;
 use BillbeeDe\BillbeeAPI\Http\ApiClient;
+use BillbeeDe\BillbeeAPI\Model\Event;
 use BillbeeDe\BillbeeAPI\Query\EventQuery;
 use BillbeeDe\BillbeeAPI\Serialization\SerializerFactory;
 use BillbeeDe\BillbeeAPI\Type\EventType;
@@ -26,11 +27,11 @@ final class EventsEndpointTest extends TestCase
     }
 
     #[Test]
-    public function getEventsWithDefaults(): void
+    public function pageWithDefaults(): void
     {
         $this->transport->pushPage([], page: 1, totalPages: 1);
 
-        $this->endpoint->getEvents();
+        $this->endpoint->page();
 
         $request = $this->transport->lastRequest();
         self::assertSame('GET', $request->method);
@@ -39,11 +40,11 @@ final class EventsEndpointTest extends TestCase
     }
 
     #[Test]
-    public function getEventsWithEveryFilter(): void
+    public function whereAppliesEveryFilter(): void
     {
         $this->transport->pushPage([], page: 1, totalPages: 1);
 
-        $this->endpoint->getEvents(
+        $this->endpoint->where(
             (new EventQuery())
                 ->page(2)
                 ->pageSize(25)
@@ -51,7 +52,7 @@ final class EventsEndpointTest extends TestCase
                 ->maxDate(new DateTimeImmutable('2020-12-31T00:00:00+00:00'))
                 ->typeIds(1, 2, 2)
                 ->orderId(99),
-        );
+        )->page();
 
         self::assertSame([
             'page' => 2,
@@ -68,23 +69,30 @@ final class EventsEndpointTest extends TestCase
     {
         $this->transport->pushPage([], page: 1, totalPages: 1);
 
-        $this->endpoint->getEvents((new EventQuery())->types(EventType::ORDER_IMPORTED, EventType::BILL_PRINTED));
+        $this->endpoint
+            ->where((new EventQuery())->types(EventType::ORDER_IMPORTED, EventType::BILL_PRINTED))
+            ->page();
 
         self::assertSame([0, 1], $this->transport->lastRequest()->query['typeId']);
     }
 
     #[Test]
-    public function allEventsWalksEveryPage(): void
+    public function iteratingWalksEveryPage(): void
     {
-        $event = ['Id' => 1, 'Created' => '2020-01-01T00:00:00.000', 'TypeId' => 0];
-
         $this->transport
-            ->pushPage([$event], page: 1, totalPages: 2)
-            ->pushPage([['Id' => 2, 'Created' => '2020-01-02T00:00:00.000', 'TypeId' => 0]], page: 2, totalPages: 2);
+            ->pushPage(
+                [['Id' => 1, 'Created' => '2020-01-01T00:00:00.000', 'TypeId' => 0]],
+                page: 1,
+                totalPages: 2,
+            )
+            ->pushPage(
+                [['Id' => 2, 'Created' => '2020-01-02T00:00:00.000', 'TypeId' => 0]],
+                page: 2,
+                totalPages: 2,
+            );
 
-        $events = iterator_to_array($this->endpoint->allEvents(), false);
+        $events = iterator_to_array($this->endpoint, false);
 
         self::assertCount(2, $events);
-        self::assertNotEmpty($events);
     }
 }

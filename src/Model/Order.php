@@ -6,6 +6,7 @@ namespace BillbeeDe\BillbeeAPI\Model;
 
 use BillbeeDe\BillbeeAPI\Serialization\Attribute\BillbeeProperty;
 use BillbeeDe\BillbeeAPI\Type\OrderState;
+use BillbeeDe\BillbeeAPI\Type\PaymentType;
 use BillbeeDe\BillbeeAPI\Type\VatMode;
 use DateTimeImmutable;
 
@@ -54,7 +55,7 @@ final class Order
 
         public ?Address $shippingAddress = null,
 
-        public ?int $paymentMethod = null,
+        public ?PaymentType $paymentMethod = null,
 
         public ?float $shippingCost = null,
 

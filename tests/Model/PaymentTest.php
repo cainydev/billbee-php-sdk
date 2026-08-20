@@ -3,6 +3,7 @@
 namespace BillbeeDe\Tests\BillbeeAPI\Model;
 
 use BillbeeDe\BillbeeAPI\Model\Payment;
+use BillbeeDe\BillbeeAPI\Type\PaymentType;
 use BillbeeDe\Tests\BillbeeAPI\SerializerTestCase;
 
 class PaymentTest extends SerializerTestCase
@@ -18,7 +19,7 @@ class PaymentTest extends SerializerTestCase
             id: 100000045032352,
             transactionId: "txid",
             payDate: new \DateTimeImmutable("2022-08-17T00:00:00"),
-            paymentMethod: 1,
+            paymentMethod: PaymentType::BANK_TRANSFER,
             sourceTechnology: "foo",
             sourceText: "konto",
             payValue: 162.0,

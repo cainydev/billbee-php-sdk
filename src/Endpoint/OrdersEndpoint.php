@@ -4,127 +4,160 @@ declare(strict_types=1);
 
 namespace BillbeeDe\BillbeeAPI\Endpoint;
 
-use BillbeeDe\BillbeeAPI\Http\ApiClient;
+use BillbeeDe\BillbeeAPI\Exception\NotFoundException;
 use BillbeeDe\BillbeeAPI\Model\DeliveryNoteDocument;
 use BillbeeDe\BillbeeAPI\Model\InvoiceDocument;
 use BillbeeDe\BillbeeAPI\Model\MessageForCustomer;
 use BillbeeDe\BillbeeAPI\Model\Order;
 use BillbeeDe\BillbeeAPI\Model\Shipment;
 use BillbeeDe\BillbeeAPI\Query\OrderQuery;
-use BillbeeDe\BillbeeAPI\Response\BillbeeResponse;
+use BillbeeDe\BillbeeAPI\Query\Query;
+use BillbeeDe\BillbeeAPI\Type\OrderState;
 use BillbeeDe\BillbeeAPI\Type\SendMode;
-use Generator;
 use InvalidArgumentException;
 
-final readonly class OrdersEndpoint
+/**
+ * @extends ResourceCollection<Order>
+ */
+final class OrdersEndpoint extends ResourceCollection
 {
-    public function __construct(
-        private ApiClient $client,
-    ) {
-    }
-
-    /**
-     * @return BillbeeResponse<Order>
-     */
-    public function getOrders(?OrderQuery $query = null): BillbeeResponse
+    protected function path(): string
     {
-        return $this->client->getList('orders', Order::class, ($query ?? new OrderQuery())->toArray());
+        return 'orders';
+    }
+
+    protected function model(): string
+    {
+        return Order::class;
+    }
+
+    protected function defaultQuery(): Query
+    {
+        return new OrderQuery();
     }
 
     /**
-     * Every order matching the query, transparently walking all pages.
+     * The order field names `patch()` accepts.
      *
-     * @return Generator<int, Order>
+     * @return list<string>
      */
-    public function allOrders(?OrderQuery $query = null): Generator
+    public function patchableFields(): array
     {
-        $query ??= new OrderQuery();
-
-        return $this->client->paginate('orders', Order::class, $query->toArray(), $query->getPageSize());
+        return $this->client->getStringList('orders/PatchableFields')->all();
     }
 
     /**
-     * @return BillbeeResponse<string>
+     * @throws NotFoundException when no order has this id.
      */
-    public function getPatchableFields(): BillbeeResponse
+    public function find(int $id): Order
     {
-        return $this->client->getStringList('orders/PatchableFields');
+        return self::unwrap($this->client->get("orders/{$id}", Order::class), 'order', $id);
     }
 
     /**
-     * @return BillbeeResponse<Order>
+     * {@see self::find()} without the try/catch: null instead of a 404.
      */
-    public function getOrder(int $id): BillbeeResponse
+    public function findOrNull(int $id): ?Order
     {
-        return $this->client->get("orders/{$id}", Order::class);
+        try {
+            return $this->find($id);
+        } catch (NotFoundException) {
+            return null;
+        }
     }
 
     /**
-     * @return BillbeeResponse<Order>
+     * Look an order up by the external reference its shop assigned it.
+     *
+     * @throws NotFoundException when no order carries this reference.
      */
-    public function getOrderByOrderNumber(string $extRef): BillbeeResponse
+    public function findByNumber(string $extRef): Order
     {
-        return $this->client->get('orders/findbyextref/' . rawurlencode($extRef), Order::class);
+        $path = 'orders/findbyextref/' . rawurlencode($extRef);
+
+        return self::unwrap($this->client->get($path, Order::class), 'order', $extRef);
+    }
+
+    public function findByNumberOrNull(string $extRef): ?Order
+    {
+        try {
+            return $this->findByNumber($extRef);
+        } catch (NotFoundException) {
+            return null;
+        }
+    }
+
+    public function create(Order $order, int $shopId): Order
+    {
+        return self::unwrap($this->client->post('orders', Order::class, $order, ['shopId' => $shopId]), 'order');
     }
 
     /**
-     * @return BillbeeResponse<Order>
+     * @param array<string, mixed> $fields Field name => new value; the names
+     *                                     come from {@see self::patchableFields()}.
      */
-    public function createOrder(Order $order, int $shopId): BillbeeResponse
+    public function patch(int $orderId, array $fields): Order
     {
-        return $this->client->post('orders', Order::class, $order, ['shopId' => $shopId]);
+        return self::unwrap($this->client->patch("orders/{$orderId}", Order::class, $fields), 'order', $orderId);
     }
 
-    /**
-     * @param list<string> $tags
-     * @return BillbeeResponse<null>
-     */
-    public function addOrderTags(int $orderId, array $tags = []): BillbeeResponse
+    public function addTags(int $orderId, string ...$tags): void
     {
-        return $this->client->post("orders/{$orderId}/tags", null, ['Tags' => $tags]);
+        $this->client->post("orders/{$orderId}/tags", null, ['Tags' => array_values($tags)]);
     }
 
-    public function addOrderShipment(int $orderId, Shipment $shipment): bool
+    public function setTags(int $orderId, string ...$tags): void
+    {
+        $this->client->put("orders/{$orderId}/tags", null, ['Tags' => array_values($tags)]);
+    }
+
+    public function setState(int $orderId, OrderState $state): void
+    {
+        $this->client->put("orders/{$orderId}/orderstate", null, ['NewStateId' => $state->value]);
+    }
+
+    public function addShipment(int $orderId, Shipment $shipment): void
     {
         $this->client->post("orders/{$orderId}/shipment", null, $shipment);
-
-        // A non-zero ErrorCode now raises ApiException, so reaching here is success.
-        return true;
     }
 
-    /**
-     * @return BillbeeResponse<DeliveryNoteDocument>
-     */
-    public function createDeliveryNote(int $orderId, bool $includePdf = false): BillbeeResponse
+    public function createDeliveryNote(int $orderId, bool $includePdf = false): DeliveryNoteDocument
     {
-        return $this->client->post(
-            "orders/CreateDeliveryNote/{$orderId}",
-            DeliveryNoteDocument::class,
-            query: ['includePdf' => $includePdf ? 'True' : 'False'],
+        return self::unwrap(
+            $this->client->post(
+                "orders/CreateDeliveryNote/{$orderId}",
+                DeliveryNoteDocument::class,
+                // Capitalised for the .NET backend's bool parser; 'true' is rejected.
+                query: ['includePdf' => $includePdf ? 'True' : 'False'],
+            ),
+            'delivery note',
+            $orderId,
         );
     }
 
-    /**
-     * @return BillbeeResponse<InvoiceDocument>
-     */
     public function createInvoice(
         int $orderId,
         bool $includePdf = false,
         ?int $templateId = null,
         ?int $sendToCloudId = null,
-    ): BillbeeResponse {
-        return $this->client->post(
-            "orders/CreateInvoice/{$orderId}",
-            InvoiceDocument::class,
-            query: array_filter([
-                'includeInvoicePdf' => $includePdf ? 'True' : 'False',
-                'templateId' => $templateId,
-                'sendToCloudId' => $sendToCloudId,
-            ], static fn (mixed $v): bool => $v !== null),
+    ): InvoiceDocument {
+        return self::unwrap(
+            $this->client->post(
+                "orders/CreateInvoice/{$orderId}",
+                InvoiceDocument::class,
+                // Capitalised for the .NET backend's bool parser; 'true' is rejected.
+                query: array_filter([
+                    'includeInvoicePdf' => $includePdf ? 'True' : 'False',
+                    'templateId' => $templateId,
+                    'sendToCloudId' => $sendToCloudId,
+                ], static fn (mixed $v): bool => $v !== null),
+            ),
+            'invoice',
+            $orderId,
         );
     }
 
-    public function sendMessage(int $orderId, MessageForCustomer $message): bool
+    public function sendMessage(int $orderId, MessageForCustomer $message): void
     {
         if ($message->subject === []) {
             throw new InvalidArgumentException('You have to specify a message subject.');
@@ -141,32 +174,5 @@ final readonly class OrdersEndpoint
         }
 
         $this->client->post("orders/{$orderId}/send-message", null, $message);
-
-        return true;
-    }
-
-    /**
-     * @param list<string> $tags
-     * @return BillbeeResponse<null>
-     */
-    public function setOrderTags(int $orderId, array $tags = []): BillbeeResponse
-    {
-        return $this->client->put("orders/{$orderId}/tags", null, ['Tags' => $tags]);
-    }
-
-    public function setOrderState(int $orderId, int $newState): bool
-    {
-        $this->client->put("orders/{$orderId}/orderstate", null, ['NewStateId' => $newState]);
-
-        return true;
-    }
-
-    /**
-     * @param array<string, mixed> $fields
-     * @return BillbeeResponse<Order>
-     */
-    public function patchOrder(int $orderId, array $fields): BillbeeResponse
-    {
-        return $this->client->patch("orders/{$orderId}", Order::class, $fields);
     }
 }

@@ -12,40 +12,20 @@ use SensitiveParameter;
 /**
  * Timing-safe verification of incoming Billbee webhook deliveries.
  *
- * ## Assumed signature scheme
- *
- * Billbee does not publicly document its webhook signature format, and v3 of
- * this SDK shipped no verification at all, so there is nothing in the wire
- * history to port. This class therefore implements the *de-facto standard*
- * scheme used by GitHub, Stripe, Shopify and friends:
+ * The signature scheme is:
  *
  *     signature = HMAC-SHA256(rawRequestBody, webhookSecret)
  *
- * where `webhookSecret` is the `Secret` you set on the webhook registration
+ * where `webhookSecret` is the `Secret` set on the webhook registration
  * (see {@see \BillbeeDe\BillbeeAPI\Model\WebHook::$secret}) and `rawRequestBody`
- * is the request body **exactly as received** — not re-encoded, not
- * pretty-printed, not normalised. Re-serialising the JSON before hashing
- * changes the bytes and is a classic source of both false rejections and, worse,
- * signature-stripping bugs.
+ * is the request body **exactly as received**, not re-encoded, pretty-printed or
+ * normalised. Re-serialising the JSON before hashing changes the bytes and
+ * causes both false rejections and signature-stripping bugs.
  *
- * ## Accepted signature encodings
- *
- * The incoming header value may be any of:
- *
- *  - lower- or upper-case hex, 64 characters      (`a1b2…`, `A1B2…`)
- *  - standard base64, 44 characters               (`obLD…=`)
- *  - either of the above with a `sha256=` prefix  (`sha256=a1b2…`)
- *
- * Surrounding whitespace is trimmed. Anything else — an empty header, a
- * different digest length, a non-hex/non-base64 body, an unknown `algo=` prefix
- * — is rejected outright rather than being coerced into a comparison that could
- * accidentally succeed.
- *
- * If Billbee turns out to use a different scheme (e.g. hashing a timestamp
- * concatenated with the body, or a different digest), adapt
- * {@see self::expectedDigest()} — everything else here stays valid.
- *
- * ## Usage
+ * The header value may be lower- or upper-case hex (64 characters) or standard
+ * base64 (44 characters), each optionally prefixed with `sha256=`. Surrounding
+ * whitespace is trimmed. Every other input is rejected outright rather than
+ * coerced into a comparison that could accidentally succeed.
  *
  * ```php
  * $verifier = $billbee->webhookVerifier();
@@ -78,13 +58,10 @@ final readonly class WebhookVerifier
         #[SensitiveParameter]
         private string $secret,
     ) {
-        // A verifier with no secret would produce a stable, guessable HMAC and
-        // happily authenticate forged deliveries. Fail at construction instead:
-        // a loud misconfiguration beats a silently open endpoint.
         if (trim($this->secret) === '') {
             throw new WebhookSignatureException(
                 'The webhook secret must not be empty. A verifier without a secret would '
-                . 'accept forged payloads — configure Config::$webhookSecret.',
+                . 'accept forged payloads. Configure Config::$webhookSecret.',
             );
         }
     }
@@ -112,10 +89,8 @@ final readonly class WebhookVerifier
 
         $expected = $this->expectedDigest($payload);
 
-        // hash_equals is length-safe and constant-time over the compared bytes.
-        // Never use === / == here: a short-circuiting comparison leaks how many
-        // leading bytes were correct, which is enough to forge a signature byte
-        // by byte.
+        // Must stay hash_equals: ==/=== short-circuits and leaks how many leading
+        // bytes matched, which is enough to forge a signature byte by byte.
         if (!hash_equals($expected, $binary)) {
             throw new WebhookSignatureException(sprintf(
                 'The webhook signature does not match the payload (%s-encoded digest). '
@@ -128,8 +103,8 @@ final readonly class WebhookVerifier
     /**
      * Non-throwing form of {@see self::verify()}.
      *
-     * Returns false for every failure mode — mismatch, empty header, malformed
-     * header — and never throws, so it is safe to use directly in a guard.
+     * Returns false for every failure mode (mismatch, empty header, malformed
+     * header) and never throws, so it is safe to use directly in a guard.
      *
      * @param string $payload the RAW request body, byte-for-byte as received
      */
@@ -145,12 +120,9 @@ final readonly class WebhookVerifier
     }
 
     /**
-     * Verify, then decode.
+     * Verify the signature, then decode the body.
      *
-     * The ordering is deliberate and load-bearing: an unauthenticated body is
-     * never handed to a deserializer. Decoding first would expose the JSON
-     * parser and every downstream normalizer to attacker-controlled input on an
-     * endpoint that is meant to be closed.
+     * An unauthenticated body is never handed to the deserializer.
      *
      * @param string $payload the RAW request body, byte-for-byte as received
      *
@@ -167,8 +139,8 @@ final readonly class WebhookVerifier
     /**
      * The raw binary HMAC of the payload under the configured secret.
      *
-     * Hashes $payload verbatim — this is the one place that must never
-     * re-encode, trim or normalise the body.
+     * Hashes $payload verbatim: this is the one place that must never re-encode,
+     * trim or normalise the body.
      */
     private function expectedDigest(string $payload): string
     {
@@ -197,9 +169,6 @@ final readonly class WebhookVerifier
             return null;
         }
 
-        // Length is checked before decoding so a wrong-length signature is
-        // rejected here rather than producing a short string that hash_equals
-        // would reject anyway — same outcome, but explicit.
         if (strlen($value) === self::HEX_LENGTH && ctype_xdigit($value)) {
             $binary = hex2bin($value);
 

@@ -7,7 +7,7 @@ namespace BillbeeDe\BillbeeAPI\Exception;
 use LogicException;
 
 /**
- * Programmer error — deliberately outside the BillbeeException runtime hierarchy.
+ * Programmer error, deliberately outside the BillbeeException runtime hierarchy.
  */
 final class ConfigurationException extends LogicException
 {

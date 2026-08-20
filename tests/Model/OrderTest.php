@@ -6,6 +6,7 @@ use BillbeeDe\BillbeeAPI\Model\Comment;
 use BillbeeDe\BillbeeAPI\Model\Order;
 use BillbeeDe\BillbeeAPI\Model\OrderUser;
 use BillbeeDe\BillbeeAPI\Type\OrderState;
+use BillbeeDe\BillbeeAPI\Type\PaymentType;
 use BillbeeDe\BillbeeAPI\Type\VatMode;
 use BillbeeDe\Tests\BillbeeAPI\SerializerTestCase;
 use DateTimeImmutable;
@@ -59,7 +60,7 @@ class OrderTest extends SerializerTestCase
             invoiceDate: new DateTimeImmutable("2022-07-22T09:54:25+00:00"),
             invoiceAddress: $address,
             shippingAddress: clone $address,
-            paymentMethod: 22,
+            paymentMethod: PaymentType::OTHER,
             shippingCost: 12,
             totalCost: 170.76,
             adjustmentCost: 0,

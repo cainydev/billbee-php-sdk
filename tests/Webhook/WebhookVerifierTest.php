@@ -140,7 +140,7 @@ final class WebhookVerifierTest extends TestCase
     {
         $signature = self::hexSignature(self::PAYLOAD);
 
-        // Flip the last hex nibble — same length, same alphabet, wrong value.
+        // Flip the last hex nibble: same length, same alphabet, wrong value.
         $last = substr($signature, -1);
         $tampered = substr($signature, 0, -1) . ($last === 'a' ? 'b' : 'a');
 
@@ -270,7 +270,7 @@ final class WebhookVerifierTest extends TestCase
         self::assertDoesNotMatchRegularExpression(
             '/\$expected\s*(===|!==|==|!=)|(===|!==|==|!=)\s*\$expected/',
             $code,
-            'the digest must never be compared with ==/=== — that comparison is not timing-safe',
+            'the digest must never be compared with ==/===, which is not timing-safe',
         );
     }
 
@@ -304,7 +304,7 @@ final class WebhookVerifierTest extends TestCase
         $results = [];
 
         foreach ($inputs as $input) {
-            // Any throw here fails the test — that is the contract under test.
+            // Any throw here fails the test; that is the contract under test.
             $results[$input] = $verifier->isValid(self::PAYLOAD, $input);
         }
 

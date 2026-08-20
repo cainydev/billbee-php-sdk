@@ -95,7 +95,6 @@ final class ApiClientTest extends TestCase
     #[Test]
     public function itWrapsABareJsonArrayAsAListPayload(): void
     {
-        // shipment/shippingproviders and webhooks answer without an envelope.
         $this->transport->push('[{"Id":1,"Name":"A"},{"Id":2,"Name":"B"}]');
 
         $response = $this->client->getList('webhooks', Category::class);
@@ -129,8 +128,6 @@ final class ApiClientTest extends TestCase
     #[Test]
     public function aNullTypeStillRaisesOnAnEnvelopeError(): void
     {
-        // Discarding the payload must not mean discarding the error: every
-        // fire-and-forget write depends on this.
         $this->transport->pushEnvelope(null, errorCode: 12, errorMessage: 'rejected');
 
         $this->expectException(ApiException::class);
@@ -192,8 +189,6 @@ final class ApiClientTest extends TestCase
         self::assertSame('{"raw":true}', $this->transport->lastRequest()->body);
     }
 
-    // --- pagination ------------------------------------------------------
-
     #[Test]
     public function paginateWalksEveryPage(): void
     {
@@ -211,7 +206,6 @@ final class ApiClientTest extends TestCase
         self::assertSame([1, 2, 3], $ids);
         self::assertSame(3, $this->transport->requestCount());
 
-        // Each request must ask for the next page in turn.
         self::assertSame([1, 2, 3], array_map(
             static fn ($r): mixed => $r->query['page'],
             $this->transport->requests(),
@@ -243,7 +237,6 @@ final class ApiClientTest extends TestCase
     #[Test]
     public function paginateStopsWhenTotalPagesIsZero(): void
     {
-        // totalPages 0 with a non-empty page must not loop: nextPage() is null.
         $this->transport->pushPage([['Id' => 1, 'Name' => 'A']], page: 1, totalPages: 0);
 
         $items = iterator_to_array($this->client->paginate('products/category', Category::class), false);
@@ -266,7 +259,6 @@ final class ApiClientTest extends TestCase
     #[Test]
     public function paginateStopsOnAnEmptyPageEvenIfMorePagesAreClaimed(): void
     {
-        // A server that over-reports totalPages must not spin forever.
         $this->transport
             ->pushPage([['Id' => 1, 'Name' => 'A']], page: 1, totalPages: 99)
             ->pushPage([], page: 2, totalPages: 99);
@@ -280,16 +272,12 @@ final class ApiClientTest extends TestCase
     #[Test]
     public function paginateStopsIfTheServerDoesNotAdvanceThePage(): void
     {
-        // Every response claims page 1 of 9. Without the "next must exceed
-        // current" guard this walk would never terminate.
         for ($i = 0; $i < 5; $i++) {
             $this->transport->pushPage([['Id' => 1, 'Name' => 'A']], page: 1, totalPages: 9);
         }
 
         $items = iterator_to_array($this->client->paginate('products/category', Category::class), false);
 
-        // Page 1 says next = 2; page 2's response still reports page 1, so
-        // next = 2 <= the page we just asked for, and the walk stops.
         self::assertCount(2, $items);
         self::assertSame(2, $this->transport->requestCount());
     }
@@ -303,7 +291,6 @@ final class ApiClientTest extends TestCase
 
         $generator = $this->client->paginate('products/category', Category::class);
 
-        // Nothing is fetched until the generator is advanced.
         self::assertSame(0, $this->transport->requestCount());
 
         $generator->current();

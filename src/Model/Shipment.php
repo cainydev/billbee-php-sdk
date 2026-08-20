@@ -6,6 +6,7 @@ namespace BillbeeDe\BillbeeAPI\Model;
 
 use BillbeeDe\BillbeeAPI\Serialization\Attribute\BillbeeProperty;
 use BillbeeDe\BillbeeAPI\Type\ShipmentType;
+use BillbeeDe\BillbeeAPI\Type\ShippingCarrier;
 
 final class Shipment
 {
@@ -21,7 +22,7 @@ final class Shipment
         #[BillbeeProperty('ShippingProviderProductId')]
         public ?int $shippingProductId = null,
 
-        public ?int $carrierId = null,
+        public ?ShippingCarrier $carrierId = null,
 
         #[BillbeeProperty('ShipmentType')]
         public ?ShipmentType $type = ShipmentType::SHIPMENT,

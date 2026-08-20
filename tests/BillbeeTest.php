@@ -52,7 +52,7 @@ final class BillbeeTest extends TestCase
             ['invoices', InvoiceEndpoint::class],
             ['shipments', ShipmentsEndpoint::class],
             ['productCustomFields', ProductCustomFieldsEndpoint::class],
-            ['webHooks', WebHooksEndpoint::class],
+            ['webhooks', WebHooksEndpoint::class],
             ['customers', CustomersEndpoint::class],
             ['cloudStorages', CloudStorageEndpoint::class],
             ['layouts', LayoutsEndpoint::class],
@@ -73,7 +73,6 @@ final class BillbeeTest extends TestCase
         $endpoint = $billbee->{$accessor}();
 
         self::assertInstanceOf($expected, $endpoint);
-        // Endpoints are stateless singletons, not fresh instances per call.
         self::assertSame($endpoint, $billbee->{$accessor}());
     }
 

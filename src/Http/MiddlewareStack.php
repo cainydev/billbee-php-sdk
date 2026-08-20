@@ -10,7 +10,7 @@ use Psr\Http\Message\ResponseInterface;
 
 /**
  * Composes middleware around a terminal handler. The first middleware in the
- * list is the OUTERMOST — it sees the request first and the response last.
+ * list is the OUTERMOST: it sees the request first and the response last.
  */
 final readonly class MiddlewareStack
 {
@@ -41,7 +41,6 @@ final readonly class MiddlewareStack
      */
     public function resolve(callable $handler): callable
     {
-        // Fold right-to-left so index 0 ends up outermost.
         foreach (array_reverse($this->middleware) as $middleware) {
             $next = $handler;
             $handler = static fn (RequestInterface $request): ResponseInterface

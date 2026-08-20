@@ -81,6 +81,9 @@ final class BillbeeObjectNormalizer implements NormalizerInterface, Denormalizer
         return $normalized;
     }
 
+    /**
+     * @param array<string, mixed> $context
+     */
     public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
     {
         return $this->inner->supportsNormalization($data, $format, $context);
@@ -95,7 +98,6 @@ final class BillbeeObjectNormalizer implements NormalizerInterface, Denormalizer
             /** @var array<string, mixed> $payload */
             $payload = $data;
 
-            // Never let wire data populate a local-only property.
             foreach (self::ignoredFor($type) as $property) {
                 unset($payload[$this->nameConverter->normalize($property, $type, $format, $context)]);
             }
@@ -106,6 +108,9 @@ final class BillbeeObjectNormalizer implements NormalizerInterface, Denormalizer
         return $this->inner->denormalize($data, $type, $format, $context);
     }
 
+    /**
+     * @param array<string, mixed> $context
+     */
     public function supportsDenormalization(mixed $data, string $type, ?string $format = null, array $context = []): bool
     {
         return $this->inner->supportsDenormalization($data, $type, $format, $context);

@@ -9,7 +9,7 @@ use Attribute;
 /**
  * Pins the SERIALIZATION format of a date property.
  *
- * Deserialization is always lenient regardless of this attribute — it exists
+ * Deserialization is always lenient regardless of this attribute; it exists
  * only because a handful of Billbee endpoints echo back a non-DATE_ATOM shape
  * (fractional seconds, no offset) and v3 emitted exactly that. Without it these
  * fields would silently change on the wire.

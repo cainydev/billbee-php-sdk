@@ -6,6 +6,7 @@ use BillbeeDe\BillbeeAPI\Model\Product;
 use BillbeeDe\BillbeeAPI\Model\TranslatableText;
 use BillbeeDe\BillbeeAPI\Type\DeliveryTime;
 use BillbeeDe\BillbeeAPI\Type\Occasion;
+use BillbeeDe\BillbeeAPI\Type\ProductCondition;
 use BillbeeDe\BillbeeAPI\Type\ProductType;
 use BillbeeDe\BillbeeAPI\Type\Recipient;
 use BillbeeDe\BillbeeAPI\Type\Unit;
@@ -93,7 +94,7 @@ class ProductTest extends SerializerTestCase
             exportDescriptionMultiLanguage: [],
             taricNumber: 'TARIC',
             customFields: [ProductCustomFieldTest::getExpectedObject()],
-            condition: 2,
+            condition: ProductCondition::USED_LIKE_NEW,
             widthCm: 30,
             lengthCm: 20,
             heightCm: 40,

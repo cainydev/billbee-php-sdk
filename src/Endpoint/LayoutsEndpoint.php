@@ -4,22 +4,27 @@ declare(strict_types=1);
 
 namespace BillbeeDe\BillbeeAPI\Endpoint;
 
-use BillbeeDe\BillbeeAPI\Http\ApiClient;
 use BillbeeDe\BillbeeAPI\Model\Layout;
-use BillbeeDe\BillbeeAPI\Response\BillbeeResponse;
+use BillbeeDe\BillbeeAPI\Query\PageQuery;
+use BillbeeDe\BillbeeAPI\Query\Query;
 
-final readonly class LayoutsEndpoint
+/**
+ * @extends ResourceCollection<Layout>
+ */
+final class LayoutsEndpoint extends ResourceCollection
 {
-    public function __construct(
-        private ApiClient $client,
-    ) {
+    protected function path(): string
+    {
+        return 'layouts';
     }
 
-    /**
-     * @return BillbeeResponse<Layout>
-     */
-    public function getLayouts(): BillbeeResponse
+    protected function model(): string
     {
-        return $this->client->getList('layouts', Layout::class);
+        return Layout::class;
+    }
+
+    protected function defaultQuery(): Query
+    {
+        return new PageQuery();
     }
 }

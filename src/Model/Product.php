@@ -133,7 +133,7 @@ final class Product
         /** @var ProductCustomField[] $customFields */
         public array $customFields = [],
 
-        public ?int $condition = null,
+        public ?ProductCondition $condition = null,
 
         public ?float $widthCm = null,
 

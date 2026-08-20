@@ -4,57 +4,57 @@ declare(strict_types=1);
 
 namespace BillbeeDe\BillbeeAPI\Endpoint;
 
-use BillbeeDe\BillbeeAPI\Http\ApiClient;
+use BillbeeDe\BillbeeAPI\Exception\NotFoundException;
 use BillbeeDe\BillbeeAPI\Model\CustomFieldDefinition;
 use BillbeeDe\BillbeeAPI\Query\PageQuery;
 use BillbeeDe\BillbeeAPI\Query\Query;
-use BillbeeDe\BillbeeAPI\Response\BillbeeResponse;
-use Generator;
 use InvalidArgumentException;
 
-final readonly class ProductCustomFieldsEndpoint
+/**
+ * @extends ResourceCollection<CustomFieldDefinition>
+ */
+final class ProductCustomFieldsEndpoint extends ResourceCollection
 {
-    public function __construct(
-        private ApiClient $client,
-    ) {
-    }
-
-    /**
-     * @return BillbeeResponse<CustomFieldDefinition>
-     */
-    public function getCustomFieldDefinitions(?Query $query = null): BillbeeResponse
+    protected function path(): string
     {
-        return $this->client->getList(
-            'products/custom-fields',
-            CustomFieldDefinition::class,
-            ($query ?? new PageQuery())->toArray(),
-        );
+        return 'products/custom-fields';
     }
 
-    /**
-     * @return Generator<int, CustomFieldDefinition>
-     */
-    public function allCustomFieldDefinitions(?Query $query = null): Generator
+    protected function model(): string
     {
-        $query ??= new PageQuery();
+        return CustomFieldDefinition::class;
+    }
 
-        return $this->client->paginate(
-            'products/custom-fields',
-            CustomFieldDefinition::class,
-            $query->toArray(),
-            $query->getPageSize(),
-        );
+    protected function defaultQuery(): Query
+    {
+        return new PageQuery();
     }
 
     /**
-     * @return BillbeeResponse<CustomFieldDefinition>
+     * @throws NotFoundException when no definition has this id.
      */
-    public function getCustomFieldDefinition(int $id): BillbeeResponse
+    public function find(int $id): CustomFieldDefinition
     {
         if ($id < 1) {
             throw new InvalidArgumentException("Expected a positive id, got {$id}.");
         }
 
-        return $this->client->get("products/custom-fields/{$id}", CustomFieldDefinition::class);
+        return self::unwrap(
+            $this->client->get("products/custom-fields/{$id}", CustomFieldDefinition::class),
+            'custom field definition',
+            $id,
+        );
+    }
+
+    /**
+     * {@see self::find()} without the try/catch: null instead of a 404.
+     */
+    public function findOrNull(int $id): ?CustomFieldDefinition
+    {
+        try {
+            return $this->find($id);
+        } catch (NotFoundException) {
+            return null;
+        }
     }
 }

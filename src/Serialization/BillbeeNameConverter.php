@@ -11,7 +11,7 @@ use Symfony\Component\Serializer\NameConverter\NameConverterInterface;
 /**
  * Maps PHP property names onto Billbee's PascalCase wire names.
  *
- * Default rule: ucfirst($property) — `id` -> `Id`, `costPrice` -> `CostPrice`.
+ * Default rule: ucfirst($property), so `id` -> `Id` and `costPrice` -> `CostPrice`.
  * An explicit #[BillbeeProperty('SKU')] on the property (or on the promoted
  * constructor parameter) overrides that rule in both directions.
  *
@@ -114,7 +114,6 @@ final class BillbeeNameConverter implements NameConverterInterface
             }
         }
 
-        // Promoted constructor parameters may carry the attribute on the parameter.
         $constructor = $reflection->getConstructor();
 
         if ($constructor !== null) {

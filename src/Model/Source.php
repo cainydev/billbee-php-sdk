@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace BillbeeDe\BillbeeAPI\Model;
 
+use BillbeeDe\BillbeeAPI\Type\Partner;
+
 final class Source
 {
     public function __construct(
@@ -30,5 +32,15 @@ final class Source
         /** @var array<array<string, mixed>>|null */
         public ?array $custom = null,
     ) {
+    }
+
+    /**
+     * The shop channel as a {@see Partner} case, or null when Billbee reports a
+     * channel this SDK release does not know. The raw value stays in
+     * {@see self::$source}.
+     */
+    public function partner(): ?Partner
+    {
+        return $this->source === null ? null : Partner::tryFrom($this->source);
     }
 }

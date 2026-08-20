@@ -46,7 +46,7 @@ final readonly class ApiClient
     }
 
     /**
-     * A list payload — `Data` is expected to be a JSON array.
+     * A list payload, where `Data` is expected to be a JSON array.
      *
      * @template T of object
      * @param class-string<T> $type
@@ -59,8 +59,8 @@ final readonly class ApiClient
     }
 
     /**
-     * A `Data` block that is a plain list of strings rather than of models —
-     * used by the `PatchableFields` endpoints.
+     * A `Data` block that is a plain list of strings rather than of models,
+     * as used by the `PatchableFields` endpoints.
      *
      * @param array<string, mixed> $query
      * @return BillbeeResponse<string>
@@ -216,7 +216,7 @@ final readonly class ApiClient
      * Lazily walk every page of a list endpoint, yielding models one at a time.
      *
      * Stops as soon as a page reports no successor, comes back empty, or omits
-     * paging altogether — so a missing/zeroed `Paging` block degrades to a
+     * paging altogether, so a missing or zeroed `Paging` block degrades to a
      * single request instead of looping forever.
      *
      * @template T of object
@@ -238,9 +238,6 @@ final readonly class ApiClient
 
             $paging = $response->paging;
 
-            // No paging block, or an exhausted one, ends the walk. So does an
-            // empty page, which guards against a server that keeps reporting
-            // more pages than it can actually serve.
             if ($paging === null || $response->isEmpty()) {
                 return;
             }
@@ -256,7 +253,7 @@ final readonly class ApiClient
     }
 
     /**
-     * "Just assert success" — the payload is discarded, but an envelope error
+     * Asserts success only: the payload is discarded, but an envelope error
      * must still raise. Only a body that is absent or unparseable is tolerated,
      * since many write endpoints answer with an empty body on success.
      *
@@ -334,13 +331,10 @@ final readonly class ApiClient
             );
         }
 
-        // A bare array is the payload itself, not an envelope.
         if (array_is_list($decoded)) {
             return ['Data' => $decoded];
         }
 
-        // An un-enveloped single object (e.g. GET webhooks/{id}) — detect by the
-        // absence of every envelope key rather than by endpoint.
         if (!array_key_exists('Data', $decoded)
             && !array_key_exists('ErrorCode', $decoded)
             && !array_key_exists('Paging', $decoded)
@@ -418,8 +412,6 @@ final readonly class ApiClient
      */
     private function denormalize(mixed $data, string $type, string $body): mixed
     {
-        // The concrete Serializer can denormalize an already-decoded value,
-        // which avoids re-encoding each element back to JSON just to parse it.
         if ($this->serializer instanceof Serializer) {
             return $this->serializer->denormalize($data, $type);
         }
@@ -443,8 +435,6 @@ final readonly class ApiClient
             return null;
         }
 
-        // Endpoints that hand over a pre-encoded payload (or a raw patch array
-        // that must not be run through the model name converter) pass a string.
         if (is_string($body)) {
             return $body;
         }

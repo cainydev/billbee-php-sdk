@@ -4,6 +4,7 @@ namespace BillbeeDe\Tests\BillbeeAPI\Model;
 
 use BillbeeDe\BillbeeAPI\Model\Shipment;
 use BillbeeDe\BillbeeAPI\Type\ShipmentType;
+use BillbeeDe\BillbeeAPI\Type\ShippingCarrier;
 use BillbeeDe\Tests\BillbeeAPI\SerializerTestCase;
 
 class ShipmentTest extends SerializerTestCase
@@ -21,7 +22,7 @@ class ShipmentTest extends SerializerTestCase
             comment: "OrderCommentId",
             shippingProviderId: 1,
             shippingProductId: 2,
-            carrierId: 3,
+            carrierId: ShippingCarrier::HERMES,
             type: ShipmentType::RETURN,
         );
     }

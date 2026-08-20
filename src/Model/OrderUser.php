@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BillbeeDe\BillbeeAPI\Model;
 
 use BillbeeDe\BillbeeAPI\Serialization\Attribute\BillbeeProperty;
+use BillbeeDe\BillbeeAPI\Type\Partner;
 
 final class OrderUser
 {
@@ -29,5 +30,15 @@ final class OrderUser
 
         public ?string $email = null,
     ) {
+    }
+
+    /**
+     * The platform as a {@see Partner} case, or null when Billbee reports a
+     * platform this SDK release does not know. The raw value stays in
+     * {@see self::$platform}.
+     */
+    public function partner(): ?Partner
+    {
+        return $this->platform === null ? null : Partner::tryFrom($this->platform);
     }
 }

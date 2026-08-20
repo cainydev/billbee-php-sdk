@@ -31,8 +31,9 @@ use Psr\Http\Message\StreamFactoryInterface;
 /**
  * The SDK entry point.
  *
- * Endpoints are built eagerly and are stateless, so accessors are plain getters
- * rather than lazy factories.
+ * Endpoints are built eagerly but perform no I/O until used: the collection-
+ * shaped ones are lazy, and `where()` clones rather than mutates, so a single
+ * shared instance per endpoint is safe. Accessors are plain getters.
  */
 final class Billbee
 {
@@ -44,7 +45,7 @@ final class Billbee
     private readonly InvoiceEndpoint $invoices;
     private readonly ShipmentsEndpoint $shipments;
     private readonly ProductCustomFieldsEndpoint $productCustomFields;
-    private readonly WebHooksEndpoint $webHooks;
+    private readonly WebHooksEndpoint $webhooks;
     private readonly CustomersEndpoint $customers;
     private readonly CloudStorageEndpoint $cloudStorages;
     private readonly LayoutsEndpoint $layouts;
@@ -73,7 +74,7 @@ final class Billbee
         $this->invoices = new InvoiceEndpoint($this->api);
         $this->shipments = new ShipmentsEndpoint($this->api);
         $this->productCustomFields = new ProductCustomFieldsEndpoint($this->api);
-        $this->webHooks = new WebHooksEndpoint($this->api);
+        $this->webhooks = new WebHooksEndpoint($this->api);
         $this->customers = new CustomersEndpoint($this->api);
         $this->cloudStorages = new CloudStorageEndpoint($this->api);
         $this->layouts = new LayoutsEndpoint($this->api);
@@ -121,9 +122,9 @@ final class Billbee
         return $this->productCustomFields;
     }
 
-    public function webHooks(): WebHooksEndpoint
+    public function webhooks(): WebHooksEndpoint
     {
-        return $this->webHooks;
+        return $this->webhooks;
     }
 
     public function customers(): CustomersEndpoint

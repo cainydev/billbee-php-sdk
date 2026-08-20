@@ -42,13 +42,16 @@ final readonly class LoggingMiddleware implements MiddlewareInterface
     ) {
     }
 
+    /**
+     * Logs the request and response. Userinfo is stripped from the logged URI;
+     * query strings are kept, as they carry no credentials.
+     */
     public function process(RequestInterface $request, callable $next): ResponseInterface
     {
         $uri = $request->getUri();
 
         $this->logger->debug('Billbee request', [
             'method' => $request->getMethod(),
-            // Query strings are kept (they carry no credentials) but userinfo is not.
             'uri' => (string) $uri->withUserInfo(''),
             'headers' => $this->redactHeaders($request->getHeaders()),
         ]);

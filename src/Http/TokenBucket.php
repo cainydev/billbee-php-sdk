@@ -39,6 +39,9 @@ final class TokenBucket
     /**
      * Consume one token, returning the number of seconds the caller must wait
      * before the request may proceed. Zero means "go now".
+     *
+     * The token is spent the moment it is promised, so concurrent callers each
+     * wait for a different one.
      */
     public function acquire(): float
     {
@@ -53,8 +56,6 @@ final class TokenBucket
         $deficit = 1.0 - $this->tokens;
         $wait = $deficit / $this->refillPerSecond;
 
-        // The token is considered spent the moment it is promised, otherwise
-        // concurrent callers would all wait for the same one.
         $this->tokens -= 1.0;
 
         return $wait;

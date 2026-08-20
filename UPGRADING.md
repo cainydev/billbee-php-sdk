@@ -42,7 +42,7 @@ $billbee = new Billbee(new Config(
 
 ### Bring your own HTTP client
 
-v4 is PSR-18 based. Guzzle is no longer a hard dependency — any PSR-18 client
+v4 is PSR-18 based. Guzzle is no longer a hard dependency, any PSR-18 client
 works, and one is auto-discovered if you don't pass one.
 
 ```php
@@ -61,7 +61,7 @@ composer require symfony/http-client
 
 | Removed | Why |
 | --- | --- |
-| `dateTimeClass` | Dates are always `DateTimeImmutable`. The option was already dead in v3 — the date handler ignored it. |
+| `dateTimeClass` | Dates are always `DateTimeImmutable`. The option was already dead in v3, the date handler ignored it. |
 | `verifySSL` | TLS configuration belongs to the PSR-18 client you inject. |
 | `enableRequestLogging` | Renamed to `logRequests`; response bodies are separately gated by `logResponseBodies`. |
 
@@ -79,39 +79,89 @@ $config = $config->with(logger: $logger, logRequests: true);
 
 ## 2. Responses
 
-The 24 `Get*Response` / `Acknowledge*Response` classes are gone, replaced by one
-generic envelope: `BillbeeResponse<T>`.
+The 24 `Get*Response` / `Acknowledge*Response` classes are gone.
+
+A single-resource read now returns the model itself:
+
+```php
+// v3
+$response = $client->orders()->getOrder(123);
+$order = $response->data;
+
+// v4
+$order = $billbee->orders()->find(123);
+$order = $billbee->orders()->findOrNull(123);   // null instead of throwing
+```
+
+A list read is a lazy collection. The endpoint *is* the collection:
 
 ```php
 // v3
 $response = $client->products()->getProducts(1, 10);
 foreach ($response->data as $product) { ... }
-$total = $response->paging->totalRows;
 
 // v4
-$response = $billbee->products()->getProducts();
-foreach ($response as $product) { ... }        // iterable directly
-$total = $response->paging->totalRows;         // unchanged
-$first = $response->first();
-$all   = $response->all();
+foreach ($billbee->products() as $product) { ... }
 ```
 
-`BillbeeResponse` implements `IteratorAggregate` and `Countable`, so `foreach`
-and `count()` work on it directly.
+Building or filtering a collection performs no HTTP request. Pages are fetched as
+you iterate and stop when you `break`.
+
+When you need paging metadata, ask for one page. That returns
+`BillbeeResponse<T>`, which is iterable and countable:
+
+```php
+$page = $billbee->products()->page();
+
+$page->paging->totalRows;
+$page->paging->hasMorePages();
+```
 
 ### Errors are no longer silent
 
 In v3 an API-level failure returned a response object with `errorCode = 4` and
 empty data, and nothing checked it. In v4 that throws `ApiException`. If you had
-code checking `->errorCode`, delete it — replace it with a `try/catch` if you
-were handling failures, or with nothing if you weren't.
+code checking `->errorCode`, delete it. Replace it with a `try/catch` if you were
+handling failures, or with nothing if you were not.
 
----
+### Writes return void
 
-## 3. Query objects and pagination
+Methods that do not produce a resource return `void` rather than `bool`. Since
+v4 throws on failure, a boolean that could only ever be `true` carried no
+information:
 
-List endpoints take an optional query object rather than a long positional
-parameter list.
+```php
+// v3
+if (!$client->orders()->addOrderShipment($id, $shipment)) { ... }
+
+// v4
+$billbee->orders()->addShipment($id, $shipment);   // throws on failure
+```
+
+## 3. Method names, queries, and pagination
+
+Method names no longer repeat the resource. `orders()->getOrders()` becomes
+`foreach ($billbee->orders())`.
+
+| v3 | v4 |
+| --- | --- |
+| `orders()->getOrders($q)` | `foreach ($billbee->orders()->where($q))` |
+| `orders()->getOrder(1)` | `orders()->find(1)` |
+| `orders()->getOrderByOrderNumber('A')` | `orders()->findByNumber('A')` |
+| `orders()->createOrder($o, 5)` | `orders()->create($o, 5)` |
+| `orders()->patchOrder(1, $f)` | `orders()->patch(1, $f)` |
+| `orders()->setOrderState(1, 3)` | `orders()->setState(1, OrderState::PAID)` |
+| `orders()->addOrderTags(1, $t)` | `orders()->addTags(1, ...$t)` |
+| `products()->getProducts()` | `foreach ($billbee->products())` |
+| `products()->getProduct(1)` | `products()->find(1)` |
+| `products()->deleteProduct(1)` | `products()->delete(1)` |
+| `webHooks()->getWebHooks()` | `foreach ($billbee->webhooks())` |
+| `webHooks()->deleteWebHookById($id)` | `webhooks()->delete($id)` |
+| `customers()->getCustomerAddresses($id)` | `customers()->addresses($id)` |
+
+Note that `webHooks()` is now `webhooks()`.
+
+Filters move from positional parameters to immutable query objects:
 
 ```php
 // v3
@@ -123,22 +173,16 @@ $orders = $client->orders()->getOrders(
 use BillbeeDe\BillbeeAPI\Query\OrderQuery;
 use BillbeeDe\BillbeeAPI\Type\OrderState;
 
-$orders = $billbee->orders()->getOrders(
-    (new OrderQuery())
-        ->minOrderDate($minDate)
-        ->shopIds($shopId)
-        ->orderStates(OrderState::PAID)
-        ->pageSize(250)
-);
+$query = (new OrderQuery())
+    ->minOrderDate($minDate)
+    ->shopIds($shopId)
+    ->orderStates(OrderState::PAID)
+    ->pageSize(250);
+
+foreach ($billbee->orders()->where($query) as $order) { ... }
 ```
 
-Query objects are immutable and reusable, which makes them safe to build once
-and hand to a queued job.
-
-### Auto-pagination
-
-Every list endpoint gained an `all*()` sibling returning a `Generator` that walks
-every page lazily, so you no longer hand-roll the page loop:
+### Pagination
 
 ```php
 // v3
@@ -150,13 +194,11 @@ do {
 } while ($page <= $res->paging->totalPages);
 
 // v4
-foreach ($billbee->orders()->allOrders($query) as $order) { ... }
+foreach ($billbee->orders()->where($query) as $order) { ... }
 ```
 
 Memory stays constant regardless of result size, and requests are paced by the
 built-in rate limiter.
-
----
 
 ## 4. Exceptions
 
@@ -177,21 +219,21 @@ BillbeeException (abstract, extends RuntimeException)
 ├── ApiException              envelope reported ErrorCode != 0
 ├── AuthenticationException   401, 403
 ├── NotFoundException         404
-├── RateLimitException        429  — ->retryAfter
-├── ValidationException       400, 422 — ->errors
+├── RateLimitException        429 , ->retryAfter
+├── ValidationException       400, 422, ->errors
 ├── ServerException           5xx
 ├── TransportException        network / PSR-18 failure
 └── SerializationException    malformed payload
 ```
 
 `ConfigurationException` extends `LogicException` and sits outside this
-hierarchy — it signals a programming error, not a runtime condition.
+hierarchy, it signals a programming error, not a runtime condition.
 
 ```php
 // v3
 try { ... } catch (QuotaExceededException $e) { sleep(60); }
 
-// v4 — usually unnecessary, retries are automatic
+// v4, usually unnecessary, retries are automatic
 try {
     ...
 } catch (RateLimitException $e) {
@@ -240,5 +282,5 @@ $event = $verifier->parse($rawRequestBody, $signatureHeader);
 ## 7. Batch mode
 
 v3's README documented `enableBatchMode()` / `executeBatch()`, but the
-implementation had already been removed — calling them was a fatal error. The
-documentation is gone in v4. Use `all*()` generators for bulk reads.
+implementation had already been removed, calling them was a fatal error. The
+documentation is gone in v4. Iterate the endpoint directly for bulk reads.

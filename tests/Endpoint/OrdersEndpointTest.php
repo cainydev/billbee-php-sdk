@@ -6,7 +6,10 @@ namespace BillbeeDe\Tests\BillbeeAPI\Endpoint;
 
 use BillbeeDe\BillbeeAPI\Endpoint\OrdersEndpoint;
 use BillbeeDe\BillbeeAPI\Exception\ApiException;
+use BillbeeDe\BillbeeAPI\Exception\NotFoundException;
 use BillbeeDe\BillbeeAPI\Http\ApiClient;
+use BillbeeDe\BillbeeAPI\Model\DeliveryNoteDocument;
+use BillbeeDe\BillbeeAPI\Model\InvoiceDocument;
 use BillbeeDe\BillbeeAPI\Model\MessageForCustomer;
 use BillbeeDe\BillbeeAPI\Model\Order;
 use BillbeeDe\BillbeeAPI\Model\Shipment;
@@ -34,11 +37,11 @@ final class OrdersEndpointTest extends TestCase
     }
 
     #[Test]
-    public function getOrdersUsesTheDefaultQuery(): void
+    public function pageUsesTheDefaultQuery(): void
     {
         $this->transport->pushPage([], page: 1, totalPages: 1);
 
-        $this->endpoint->getOrders();
+        $this->endpoint->page();
 
         $request = $this->transport->lastRequest();
         self::assertSame('GET', $request->method);
@@ -54,11 +57,11 @@ final class OrdersEndpointTest extends TestCase
     public function orderStatesAcceptsEnumsAndMatchesOrderStateIds(): void
     {
         $this->transport->pushPage([], page: 1, totalPages: 1);
-        $this->endpoint->getOrders((new OrderQuery())->orderStates(OrderState::PAID, OrderState::SHIPPED));
+        $this->endpoint->where((new OrderQuery())->orderStates(OrderState::PAID, OrderState::SHIPPED))->page();
         $viaEnum = $this->transport->lastRequest()->query;
 
         $this->transport->pushPage([], page: 1, totalPages: 1);
-        $this->endpoint->getOrders((new OrderQuery())->orderStateIds(3, 4));
+        $this->endpoint->where((new OrderQuery())->orderStateIds(3, 4))->page();
         $viaInt = $this->transport->lastRequest()->query;
 
         self::assertSame([3, 4], $viaEnum['orderStateId']);
@@ -66,7 +69,7 @@ final class OrdersEndpointTest extends TestCase
     }
 
     #[Test]
-    public function getOrdersAppliesEveryFilter(): void
+    public function whereAppliesEveryFilter(): void
     {
         $this->transport->pushPage([], page: 3, totalPages: 3);
 
@@ -84,7 +87,7 @@ final class OrdersEndpointTest extends TestCase
             ->articleTitleSource(ArticleSource::ARTICLE_TITLE)
             ->excludeTags();
 
-        $this->endpoint->getOrders($query);
+        $this->endpoint->where($query)->page();
 
         self::assertSame([
             'page' => 3,
@@ -92,7 +95,6 @@ final class OrdersEndpointTest extends TestCase
             'articleTitleSource' => ArticleSource::ARTICLE_TITLE->value,
             'minOrderDate' => '2020-01-01T00:00:00+00:00',
             'maxOrderDate' => '2020-12-31T00:00:00+00:00',
-            // de-duplicated and re-indexed
             'shopId' => [11, 3, 4, 22],
             'orderStateId' => [1, 2, 3, 4, 5],
             'tag' => ['test', 'test2'],
@@ -104,7 +106,7 @@ final class OrdersEndpointTest extends TestCase
     }
 
     #[Test]
-    public function allOrdersWalksEveryPage(): void
+    public function iteratingWalksEveryPage(): void
     {
         $this->transport
             ->pushPage([['BillBeeOrderId' => 1], ['BillBeeOrderId' => 2]], page: 1, totalPages: 2)
@@ -112,7 +114,7 @@ final class OrdersEndpointTest extends TestCase
 
         $ids = [];
 
-        foreach ($this->endpoint->allOrders() as $order) {
+        foreach ($this->endpoint as $order) {
             $ids[] = $order->id;
         }
 
@@ -121,60 +123,120 @@ final class OrdersEndpointTest extends TestCase
     }
 
     #[Test]
-    public function getPatchableFieldsReturnsStrings(): void
+    public function patchableFieldsReturnsStrings(): void
     {
         $this->transport->pushEnvelope(['InvoiceNumber', 'PayedAt']);
 
-        $response = $this->endpoint->getPatchableFields();
+        $fields = $this->endpoint->patchableFields();
 
         self::assertSame('GET', $this->transport->lastRequest()->method);
         self::assertSame('orders/PatchableFields', $this->transport->lastRequest()->path);
-        self::assertSame(['InvoiceNumber', 'PayedAt'], $response->all());
+        self::assertSame(['InvoiceNumber', 'PayedAt'], $fields);
     }
 
     #[Test]
-    public function getOrder(): void
+    public function findReturnsTheModel(): void
     {
         $this->transport->pushEnvelope(['BillBeeOrderId' => 3421]);
 
-        $response = $this->endpoint->getOrder(3421);
+        $order = $this->endpoint->find(3421);
 
         self::assertSame('GET', $this->transport->lastRequest()->method);
         self::assertSame('orders/3421', $this->transport->lastRequest()->path);
-        self::assertInstanceOf(Order::class, $response->data);
-        self::assertSame(3421, $response->data->id);
+        self::assertInstanceOf(Order::class, $order);
+        self::assertSame(3421, $order->id);
     }
 
     #[Test]
-    public function getOrderByOrderNumberEncodesTheReference(): void
+    public function findThrowsOnA404(): void
+    {
+        $this->transport->pushNotFound();
+
+        $this->expectException(NotFoundException::class);
+
+        $this->endpoint->find(1);
+    }
+
+    #[Test]
+    public function findOrNullReturnsNullOnA404(): void
+    {
+        $this->transport->pushNotFound();
+
+        self::assertNull($this->endpoint->findOrNull(1));
+        self::assertSame('orders/1', $this->transport->lastRequest()->path);
+    }
+
+    #[Test]
+    public function findOrNullStillReturnsTheModelOnAHit(): void
+    {
+        $this->transport->pushEnvelope(['BillBeeOrderId' => 9]);
+
+        $order = $this->endpoint->findOrNull(9);
+
+        self::assertInstanceOf(Order::class, $order);
+        self::assertSame(9, $order->id);
+    }
+
+    #[Test]
+    public function findOrNullDoesNotSwallowOtherErrors(): void
+    {
+        $this->transport->pushEnvelope(null, errorCode: 7, errorMessage: 'boom');
+
+        $this->expectException(ApiException::class);
+
+        $this->endpoint->findOrNull(1);
+    }
+
+    #[Test]
+    public function findTreatsAnEmptyPayloadAsAMiss(): void
+    {
+        $this->transport->pushEnvelope(null);
+
+        $this->expectException(NotFoundException::class);
+
+        $this->endpoint->find(1);
+    }
+
+    #[Test]
+    public function findByNumberEncodesTheReference(): void
     {
         $this->transport->pushEnvelope(['BillBeeOrderId' => 1]);
 
-        $this->endpoint->getOrderByOrderNumber('foo/221 x');
+        $order = $this->endpoint->findByNumber('foo/221 x');
 
         self::assertSame('orders/findbyextref/foo%2F221%20x', $this->transport->lastRequest()->path);
+        self::assertSame(1, $order->id);
     }
 
     #[Test]
-    public function createOrderPassesShopIdAsAQueryParam(): void
+    public function findByNumberOrNullReturnsNullOnA404(): void
+    {
+        $this->transport->pushNotFound();
+
+        self::assertNull($this->endpoint->findByNumberOrNull('nope'));
+    }
+
+    #[Test]
+    public function createPassesShopIdAsAQueryParamAndReturnsTheModel(): void
     {
         $this->transport->pushEnvelope(['BillBeeOrderId' => 1]);
 
-        $this->endpoint->createOrder(new Order(), 521);
+        $order = $this->endpoint->create(new Order(), 521);
 
         $request = $this->transport->lastRequest();
         self::assertSame('POST', $request->method);
         self::assertSame('orders', $request->path);
         self::assertSame(['shopId' => 521], $request->query);
         self::assertNotNull($request->body);
+        self::assertSame(1, $order->id);
     }
 
     #[Test]
-    public function addOrderTags(): void
+    public function addTagsTakesVariadicsAndReturnsNothing(): void
     {
         $this->transport->pushEnvelope(null);
 
-        $this->endpoint->addOrderTags(521, ['test', 'test2']);
+        $this->endpoint->addTags(521, 'test', 'test2');
 
         $request = $this->transport->lastRequest();
         self::assertSame('POST', $request->method);
@@ -183,11 +245,11 @@ final class OrdersEndpointTest extends TestCase
     }
 
     #[Test]
-    public function addOrderShipment(): void
+    public function addShipment(): void
     {
         $this->transport->pushEnvelope(null);
 
-        self::assertTrue($this->endpoint->addOrderShipment(521, new Shipment()));
+        $this->endpoint->addShipment(521, new Shipment());
 
         $request = $this->transport->lastRequest();
         self::assertSame('POST', $request->method);
@@ -195,13 +257,13 @@ final class OrdersEndpointTest extends TestCase
     }
 
     #[Test]
-    public function addOrderShipmentSurfacesApiErrors(): void
+    public function addShipmentSurfacesApiErrors(): void
     {
         $this->transport->pushEnvelope(null, errorCode: 3, errorMessage: 'nope');
 
         $this->expectException(ApiException::class);
 
-        $this->endpoint->addOrderShipment(521, new Shipment());
+        $this->endpoint->addShipment(521, new Shipment());
     }
 
     #[Test]
@@ -209,12 +271,13 @@ final class OrdersEndpointTest extends TestCase
     {
         $this->transport->pushEnvelope(['OrderNumber' => '1']);
 
-        $this->endpoint->createDeliveryNote(521);
+        $document = $this->endpoint->createDeliveryNote(521);
 
         $request = $this->transport->lastRequest();
         self::assertSame('POST', $request->method);
         self::assertSame('orders/CreateDeliveryNote/521', $request->path);
         self::assertSame(['includePdf' => 'False'], $request->query);
+        self::assertInstanceOf(DeliveryNoteDocument::class, $document);
     }
 
     #[Test]
@@ -232,12 +295,13 @@ final class OrdersEndpointTest extends TestCase
     {
         $this->transport->pushEnvelope(['OrderNumber' => '1']);
 
-        $this->endpoint->createInvoice(521);
+        $document = $this->endpoint->createInvoice(521);
 
         $request = $this->transport->lastRequest();
         self::assertSame('POST', $request->method);
         self::assertSame('orders/CreateInvoice/521', $request->path);
         self::assertSame(['includeInvoicePdf' => 'False'], $request->query);
+        self::assertInstanceOf(InvoiceDocument::class, $document);
     }
 
     #[Test]
@@ -298,14 +362,12 @@ final class OrdersEndpointTest extends TestCase
     {
         $this->transport->pushEnvelope(null);
 
-        $result = $this->endpoint->sendMessage(521, new MessageForCustomer(
+        $this->endpoint->sendMessage(521, new MessageForCustomer(
             sendMode: SendMode::EXTERNAL_EMAIL,
             subject: [new TranslatableText('de', 'test')],
             body: [new TranslatableText('de', 'test2')],
             alternativeEmailAddress: 'foo@bar.tld',
         ));
-
-        self::assertTrue($result);
 
         $request = $this->transport->lastRequest();
         self::assertSame('POST', $request->method);
@@ -313,11 +375,11 @@ final class OrdersEndpointTest extends TestCase
     }
 
     #[Test]
-    public function setOrderTags(): void
+    public function setTags(): void
     {
         $this->transport->pushEnvelope(null);
 
-        $this->endpoint->setOrderTags(521, ['test', 'test2']);
+        $this->endpoint->setTags(521, 'test', 'test2');
 
         $request = $this->transport->lastRequest();
         self::assertSame('PUT', $request->method);
@@ -326,28 +388,42 @@ final class OrdersEndpointTest extends TestCase
     }
 
     #[Test]
-    public function setOrderState(): void
+    public function setTagsWithNoTagsClearsThem(): void
     {
         $this->transport->pushEnvelope(null);
 
-        self::assertTrue($this->endpoint->setOrderState(521, 23));
+        $this->endpoint->setTags(521);
+
+        self::assertSame(['Tags' => []], json_decode((string) $this->transport->lastRequest()->body, true));
+    }
+
+    #[Test]
+    public function setStateTakesTheEnum(): void
+    {
+        $this->transport->pushEnvelope(null);
+
+        $this->endpoint->setState(521, OrderState::SHIPPED);
 
         $request = $this->transport->lastRequest();
         self::assertSame('PUT', $request->method);
         self::assertSame('orders/521/orderstate', $request->path);
-        self::assertSame(['NewStateId' => 23], json_decode((string) $request->body, true));
+        self::assertSame(
+            ['NewStateId' => OrderState::SHIPPED->value],
+            json_decode((string) $request->body, true),
+        );
     }
 
     #[Test]
-    public function patchOrder(): void
+    public function patchReturnsTheUpdatedModel(): void
     {
         $this->transport->pushEnvelope(['BillBeeOrderId' => 521]);
 
-        $this->endpoint->patchOrder(521, ['InvoiceNumber' => 4]);
+        $order = $this->endpoint->patch(521, ['InvoiceNumber' => 4]);
 
         $request = $this->transport->lastRequest();
         self::assertSame('PATCH', $request->method);
         self::assertSame('orders/521', $request->path);
         self::assertSame(['InvoiceNumber' => 4], json_decode((string) $request->body, true));
+        self::assertSame(521, $order->id);
     }
 }

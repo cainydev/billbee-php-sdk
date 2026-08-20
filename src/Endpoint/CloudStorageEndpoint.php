@@ -4,22 +4,27 @@ declare(strict_types=1);
 
 namespace BillbeeDe\BillbeeAPI\Endpoint;
 
-use BillbeeDe\BillbeeAPI\Http\ApiClient;
 use BillbeeDe\BillbeeAPI\Model\CloudStorage;
-use BillbeeDe\BillbeeAPI\Response\BillbeeResponse;
+use BillbeeDe\BillbeeAPI\Query\PageQuery;
+use BillbeeDe\BillbeeAPI\Query\Query;
 
-final readonly class CloudStorageEndpoint
+/**
+ * @extends ResourceCollection<CloudStorage>
+ */
+final class CloudStorageEndpoint extends ResourceCollection
 {
-    public function __construct(
-        private ApiClient $client,
-    ) {
+    protected function path(): string
+    {
+        return 'cloudstorages';
     }
 
-    /**
-     * @return BillbeeResponse<CloudStorage>
-     */
-    public function getCloudStorages(): BillbeeResponse
+    protected function model(): string
     {
-        return $this->client->getList('cloudstorages', CloudStorage::class);
+        return CloudStorage::class;
+    }
+
+    protected function defaultQuery(): Query
+    {
+        return new PageQuery();
     }
 }

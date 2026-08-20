@@ -14,7 +14,7 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
  *
  * An unknown value throws SerializationException naming the offending value.
  * v3 silently fell back to the enum's default case, which hid genuine API
- * changes and mapping bugs — that behaviour is deliberately not preserved.
+ * changes and mapping bugs, so that behaviour is deliberately not preserved.
  */
 final class BackedEnumNormalizer implements NormalizerInterface, DenormalizerInterface
 {
@@ -36,6 +36,9 @@ final class BackedEnumNormalizer implements NormalizerInterface, DenormalizerInt
         return $data->value;
     }
 
+    /**
+     * @param array<string, mixed> $context
+     */
     public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
     {
         return $data instanceof BackedEnum;
@@ -80,6 +83,9 @@ final class BackedEnumNormalizer implements NormalizerInterface, DenormalizerInt
         return $case;
     }
 
+    /**
+     * @param array<string, mixed> $context
+     */
     public function supportsDenormalization(mixed $data, string $type, ?string $format = null, array $context = []): bool
     {
         return is_subclass_of($type, BackedEnum::class);

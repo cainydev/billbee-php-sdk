@@ -6,8 +6,10 @@ namespace BillbeeDe\Tests\BillbeeAPI\Endpoint;
 
 use BillbeeDe\BillbeeAPI\Endpoint\WebHooksEndpoint;
 use BillbeeDe\BillbeeAPI\Exception\ApiException;
+use BillbeeDe\BillbeeAPI\Exception\NotFoundException;
 use BillbeeDe\BillbeeAPI\Http\ApiClient;
 use BillbeeDe\BillbeeAPI\Model\WebHook;
+use BillbeeDe\BillbeeAPI\Model\WebHookFilter;
 use BillbeeDe\BillbeeAPI\Serialization\SerializerFactory;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\Test;
@@ -26,62 +28,100 @@ final class WebHooksEndpointTest extends TestCase
     }
 
     #[Test]
-    public function getWebHooksAcceptsABareArray(): void
+    public function iteratingAcceptsABareArray(): void
     {
-        // This endpoint answers without the usual envelope.
         $this->transport->push('[{"Id":"a"},{"Id":"b"}]');
 
-        $response = $this->endpoint->getWebHooks();
+        $webHooks = iterator_to_array($this->endpoint, false);
 
         $request = $this->transport->lastRequest();
         self::assertSame('GET', $request->method);
         self::assertSame('webhooks', $request->path);
+        self::assertCount(2, $webHooks);
+    }
+
+    #[Test]
+    public function anUnpagedBodyEndsTheWalkAfterOneRequest(): void
+    {
+        $this->transport->push('[{"Id":"a"}]');
+
+        iterator_to_array($this->endpoint, false);
+
+        self::assertSame(1, $this->transport->requestCount());
+    }
+
+    #[Test]
+    public function pageStillExposesTheEnvelope(): void
+    {
+        $this->transport->push('[{"Id":"a"},{"Id":"b"}]');
+
+        $response = $this->endpoint->page();
+
         self::assertCount(2, $response);
         self::assertNotEmpty($response->all());
     }
 
     #[Test]
-    public function getWebHook(): void
+    public function find(): void
     {
         $this->transport->push('{"Id":"abc"}');
 
-        $response = $this->endpoint->getWebHook('abc');
+        $webHook = $this->endpoint->find('abc');
 
         self::assertSame('webhooks/abc', $this->transport->lastRequest()->path);
-        self::assertInstanceOf(WebHook::class, $response->data);
-        self::assertSame('abc', $response->data->id);
+        self::assertInstanceOf(WebHook::class, $webHook);
+        self::assertSame('abc', $webHook->id);
     }
 
     #[Test]
-    public function getWebHookFilters(): void
+    public function findThrowsOnA404(): void
+    {
+        $this->transport->pushNotFound();
+
+        $this->expectException(NotFoundException::class);
+
+        $this->endpoint->find('nope');
+    }
+
+    #[Test]
+    public function findOrNullReturnsNullOnA404(): void
+    {
+        $this->transport->pushNotFound();
+
+        self::assertNull($this->endpoint->findOrNull('nope'));
+    }
+
+    #[Test]
+    public function filters(): void
     {
         $this->transport->push('[{"Name":"order.created"},{"Name":"order.shipped"}]');
 
-        $response = $this->endpoint->getWebHookFilters();
+        $filters = $this->endpoint->filters();
 
         self::assertSame('webhooks/filters', $this->transport->lastRequest()->path);
-        self::assertCount(2, $response);
+        self::assertCount(2, $filters);
     }
 
     #[Test]
-    public function createWebHook(): void
+    public function createReturnsTheModel(): void
     {
         $this->transport->push('{"Id":"new"}');
 
-        $this->endpoint->createWebHook(new WebHook(webHookUri: 'https://example.test/hook'));
+        $webHook = $this->endpoint->create(new WebHook(webHookUri: 'https://example.test/hook'));
 
         $request = $this->transport->lastRequest();
         self::assertSame('POST', $request->method);
         self::assertSame('webhooks', $request->path);
         self::assertNotNull($request->body);
+        self::assertSame('new', $webHook->id);
     }
 
     #[Test]
-    public function updateWebHook(): void
+    public function update(): void
     {
         $this->transport->pushEnvelope(null);
 
-        self::assertTrue($this->endpoint->updateWebHook(new WebHook(id: 'abc')));
+        $this->endpoint->update(new WebHook(id: 'abc'));
 
         $request = $this->transport->lastRequest();
         self::assertSame('PUT', $request->method);
@@ -89,19 +129,19 @@ final class WebHooksEndpointTest extends TestCase
     }
 
     #[Test]
-    public function updateWebHookRejectsAMissingId(): void
+    public function updateRejectsAMissingId(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        $this->endpoint->updateWebHook(new WebHook());
+        $this->endpoint->update(new WebHook());
     }
 
     #[Test]
-    public function deleteAllWebHooks(): void
+    public function deleteAll(): void
     {
         $this->transport->pushEnvelope(null);
 
-        self::assertTrue($this->endpoint->deleteAllWebHooks());
+        $this->endpoint->deleteAll();
 
         $request = $this->transport->lastRequest();
         self::assertSame('DELETE', $request->method);
@@ -109,11 +149,11 @@ final class WebHooksEndpointTest extends TestCase
     }
 
     #[Test]
-    public function deleteWebHookById(): void
+    public function deleteById(): void
     {
         $this->transport->pushEnvelope(null);
 
-        self::assertTrue($this->endpoint->deleteWebHookById('abc'));
+        $this->endpoint->delete('abc');
 
         $request = $this->transport->lastRequest();
         self::assertSame('DELETE', $request->method);
@@ -121,21 +161,29 @@ final class WebHooksEndpointTest extends TestCase
     }
 
     #[Test]
-    public function deleteWebHook(): void
+    public function deleteByModel(): void
     {
         $this->transport->pushEnvelope(null);
 
-        self::assertTrue($this->endpoint->deleteWebHook(new WebHook(id: 'xyz')));
+        $this->endpoint->delete(new WebHook(id: 'xyz'));
 
         self::assertSame('webhooks/xyz', $this->transport->lastRequest()->path);
     }
 
     #[Test]
-    public function deleteWebHookRejectsAMissingId(): void
+    public function deleteRejectsAModelWithoutAnId(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        $this->endpoint->deleteWebHook(new WebHook());
+        $this->endpoint->delete(new WebHook());
+    }
+
+    #[Test]
+    public function deleteRejectsAnEmptyId(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->endpoint->delete('');
     }
 
     #[Test]
@@ -145,6 +193,6 @@ final class WebHooksEndpointTest extends TestCase
 
         $this->expectException(ApiException::class);
 
-        $this->endpoint->deleteAllWebHooks();
+        $this->endpoint->deleteAll();
     }
 }

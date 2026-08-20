@@ -4,114 +4,131 @@ declare(strict_types=1);
 
 namespace BillbeeDe\BillbeeAPI\Endpoint;
 
-use BillbeeDe\BillbeeAPI\Http\ApiClient;
+use BillbeeDe\BillbeeAPI\Exception\NotFoundException;
 use BillbeeDe\BillbeeAPI\Model\Category;
 use BillbeeDe\BillbeeAPI\Model\Product;
 use BillbeeDe\BillbeeAPI\Model\Stock;
 use BillbeeDe\BillbeeAPI\Model\StockCode;
 use BillbeeDe\BillbeeAPI\Model\StockUpdateResult;
 use BillbeeDe\BillbeeAPI\Query\ProductQuery;
-use BillbeeDe\BillbeeAPI\Response\BillbeeResponse;
+use BillbeeDe\BillbeeAPI\Query\Query;
 use BillbeeDe\BillbeeAPI\Type\ProductLookupBy;
-use Generator;
 
-final readonly class ProductsEndpoint
+/**
+ * @extends ResourceCollection<Product>
+ */
+final class ProductsEndpoint extends ResourceCollection
 {
-    public function __construct(
-        private ApiClient $client,
-    ) {
+    protected function path(): string
+    {
+        return 'products';
+    }
+
+    protected function model(): string
+    {
+        return Product::class;
+    }
+
+    protected function defaultQuery(): Query
+    {
+        return new ProductQuery();
     }
 
     /**
-     * @return BillbeeResponse<Product>
+     * @throws NotFoundException when nothing matches the lookup.
      */
-    public function getProducts(?ProductQuery $query = null): BillbeeResponse
+    public function find(int|string $productId, ProductLookupBy $lookupBy = ProductLookupBy::ID): Product
     {
-        return $this->client->getList('products', Product::class, ($query ?? new ProductQuery())->toArray());
-    }
-
-    /**
-     * @return Generator<int, Product>
-     */
-    public function allProducts(?ProductQuery $query = null): Generator
-    {
-        $query ??= new ProductQuery();
-
-        return $this->client->paginate('products', Product::class, $query->toArray(), $query->getPageSize());
-    }
-
-    /**
-     * @return BillbeeResponse<Product>
-     */
-    public function getProduct(int|string $productId, ProductLookupBy $lookupBy = ProductLookupBy::ID): BillbeeResponse
-    {
-        return $this->client->get(
-            'products/' . rawurlencode((string) $productId),
-            Product::class,
-            ['lookupBy' => $lookupBy->value],
+        return self::unwrap(
+            $this->client->get(
+                'products/' . rawurlencode((string) $productId),
+                Product::class,
+                ['lookupBy' => $lookupBy->value],
+            ),
+            'product',
+            $productId,
         );
     }
 
     /**
-     * @return BillbeeResponse<Category>
+     * {@see self::find()} without the try/catch: null instead of a 404.
      */
-    public function getCategories(): BillbeeResponse
+    public function findOrNull(int|string $productId, ProductLookupBy $lookupBy = ProductLookupBy::ID): ?Product
     {
-        return $this->client->getList('products/category', Category::class);
+        try {
+            return $this->find($productId, $lookupBy);
+        } catch (NotFoundException) {
+            return null;
+        }
     }
 
     /**
-     * @return BillbeeResponse<string>
+     * Every product category. Not paged by the API.
+     *
+     * @return list<Category>
      */
-    public function getPatchableProductFields(): BillbeeResponse
+    public function categories(): array
     {
-        return $this->client->getStringList('products/PatchableFields');
+        return $this->client->getList('products/category', Category::class)->all();
     }
 
     /**
-     * @return BillbeeResponse<StockUpdateResult>
+     * The product field names `patch()` accepts.
+     *
+     * @return list<string>
      */
-    public function updateStock(Stock $stockModel): BillbeeResponse
+    public function patchableFields(): array
     {
-        return $this->client->post('products/updatestock', StockUpdateResult::class, $stockModel);
+        return $this->client->getStringList('products/PatchableFields')->all();
+    }
+
+    public function create(Product $product): Product
+    {
+        return self::unwrap($this->client->post('products', Product::class, $product), 'product');
     }
 
     /**
-     * @param list<Stock> $stockModels
-     * @return BillbeeResponse<StockUpdateResult>
+     * @param array<string, mixed> $fields Field name => new value; the names
+     *                                     come from {@see self::patchableFields()}.
      */
-    public function updateStockMultiple(array $stockModels): BillbeeResponse
+    public function patch(int $productId, array $fields): Product
     {
-        return $this->client->postList('products/updatestockmultiple', StockUpdateResult::class, $stockModels);
+        return self::unwrap(
+            $this->client->patch("products/{$productId}", Product::class, $fields),
+            'product',
+            $productId,
+        );
     }
 
-    /**
-     * @return BillbeeResponse<StockUpdateResult>
-     */
-    public function updateStockCode(StockCode $stockCodeModel): BillbeeResponse
-    {
-        return $this->client->post('products/updatestockcode', StockUpdateResult::class, $stockCodeModel);
-    }
-
-    /**
-     * @return BillbeeResponse<Product>
-     */
-    public function createProduct(Product $product): BillbeeResponse
-    {
-        return $this->client->post('products', Product::class, $product);
-    }
-
-    /**
-     * @param array<string, mixed> $fields
-     * @return BillbeeResponse<Product>
-     */
-    public function patchProduct(int $productId, array $fields): BillbeeResponse
-    {
-        return $this->client->patch("products/{$productId}", Product::class, $fields);
-    }
-
-    public function deleteProduct(int $productId): void
+    public function delete(int $productId): void
     {
         $this->client->delete("products/{$productId}");
+    }
+
+    public function updateStock(Stock $stock): StockUpdateResult
+    {
+        return self::unwrap(
+            $this->client->post('products/updatestock', StockUpdateResult::class, $stock),
+            'stock update result',
+        );
+    }
+
+    /**
+     * @param list<Stock> $stocks
+     * @return list<StockUpdateResult>
+     */
+    public function updateStockMultiple(array $stocks): array
+    {
+        return $this->client
+            ->postList('products/updatestockmultiple', StockUpdateResult::class, $stocks)
+            ->all();
+    }
+
+    public function updateStockCode(StockCode $stockCode): StockUpdateResult
+    {
+        return self::unwrap(
+            $this->client->post('products/updatestockcode', StockUpdateResult::class, $stockCode),
+            'stock update result',
+        );
     }
 }

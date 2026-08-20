@@ -170,7 +170,7 @@ final class SerializerTest extends TestCase
     public function anIntegerIsAcceptedForAStringField(): void
     {
         // Billbee sends Order.Id as an int on some endpoints and a string on
-        // others. JMS coerced this silently; refusing it would be a regression.
+        // others, so both must deserialize.
         $order = $this->serializer()->deserialize('{"Id": 100000187723587}', Order::class);
 
         self::assertSame('100000187723587', $order->externalId);

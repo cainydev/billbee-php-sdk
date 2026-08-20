@@ -175,7 +175,7 @@ final readonly class Transport implements TransportInterface
 
         $encoded = http_build_query($normalized, '', '&', PHP_QUERY_RFC3986);
 
-        // shopId%5B0%5D=1 -> shopId%5B%5D=1
+        // Billbee expects shopId%5B%5D=1, not the indexed shopId%5B0%5D=1.
         return (string) preg_replace('/%5B\d+%5D=/', '%5B%5D=', $encoded);
     }
 

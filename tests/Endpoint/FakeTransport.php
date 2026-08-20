@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace BillbeeDe\Tests\BillbeeAPI\Endpoint;
 
 use BillbeeDe\BillbeeAPI\Contract\TransportInterface;
+use BillbeeDe\BillbeeAPI\Exception\NotFoundException;
 use BillbeeDe\BillbeeAPI\Http\Request;
 use Nyholm\Psr7\Response;
 use Psr\Http\Message\ResponseInterface;
+use Throwable;
 
 /**
  * Records the internal Requests an endpoint produces and replays canned
@@ -18,8 +20,8 @@ final class FakeTransport implements TransportInterface
     /** @var list<Request> */
     private array $requests = [];
 
-    /** @var list<ResponseInterface> */
-    private array $responses = [];
+    /** @var list<ResponseInterface|Throwable> */
+    private array $queued = [];
 
     private ?ResponseInterface $fallback = null;
 
@@ -29,7 +31,7 @@ final class FakeTransport implements TransportInterface
      */
     public function push(string $body, int $status = 200): self
     {
-        $this->responses[] = new Response($status, ['Content-Type' => 'application/json'], $body);
+        $this->queued[] = new Response($status, ['Content-Type' => 'application/json'], $body);
 
         return $this;
     }
@@ -65,12 +67,37 @@ final class FakeTransport implements TransportInterface
         ]);
     }
 
+    /**
+     * Queue an exception in place of a response, as a real Transport raises for
+     * an error status.
+     */
+    public function pushError(Throwable $error): self
+    {
+        $this->queued[] = $error;
+
+        return $this;
+    }
+
+    /**
+     * Queue the NotFoundException a real Transport raises for a 404.
+     */
+    public function pushNotFound(): self
+    {
+        return $this->pushError(new NotFoundException('Not found.'));
+    }
+
     public function send(Request $request): ResponseInterface
     {
         $this->requests[] = $request;
 
-        if ($this->responses !== []) {
-            return array_shift($this->responses);
+        if ($this->queued !== []) {
+            $next = array_shift($this->queued);
+
+            if ($next instanceof Throwable) {
+                throw $next;
+            }
+
+            return $next;
         }
 
         return $this->fallback ??= new Response(

@@ -6,12 +6,12 @@
 
 A modern PHP client for the [Billbee](https://www.billbee.io) API.
 
-- **PSR-18 / PSR-17 / PSR-3** — bring your own HTTP client and logger
+- **PSR-18 / PSR-17 / PSR-3**: bring your own HTTP client and logger
 - **Automatic retries** with exponential backoff, full jitter, and `Retry-After` support
 - **Client-side rate limiting** so you stay under Billbee's quota
-- **Lazy auto-pagination** — iterate millions of rows at constant memory
-- **Typed exception hierarchy** — no more silently-ignored error codes
-- **Webhook signature verification** — timing-safe HMAC
+- **Lazy auto-pagination**: iterate millions of rows at constant memory
+- **Typed exception hierarchy**: no more silently-ignored error codes
+- **Webhook signature verification**: timing-safe HMAC
 - **PHPStan level max**, no baseline
 
 Upgrading from v3? See [UPGRADING.md](./UPGRADING.md).
@@ -20,7 +20,7 @@ Upgrading from v3? See [UPGRADING.md](./UPGRADING.md).
 
 - PHP 8.3+
 - A [PSR-18](https://www.php-fig.org/psr/psr-18/) HTTP client
-- A Billbee API key — email [support@billbee.de](mailto:support@billbee.de) with a short note about what you're building
+- A Billbee API key. Email [support@billbee.de](mailto:support@billbee.de) with a short note about what you're building
 - The API module enabled in your account ([settings](https://app.billbee.io/app_v2/settings/api/general))
 
 ## Install
@@ -48,11 +48,20 @@ $billbee = Billbee::make(
     apiKey: 'your-api-key',
 );
 
-$products = $billbee->products()->getProducts();
-
-foreach ($products as $product) {
-    printf("%s — %s — %.2f\n", $product->id, $product->sku, $product->price);
+foreach ($billbee->products() as $product) {
+    printf("%s | %s | %.2f\n", $product->id, $product->sku, $product->price);
 }
+```
+
+An endpoint is a lazy collection. Building one performs no HTTP request; pages
+are fetched as you iterate, and stop the moment you `break`.
+
+```php
+$order = $billbee->orders()->find(123);          // Order
+$order = $billbee->orders()->findOrNull(123);    // Order|null, no exception
+$count = $billbee->orders()->count();            // one request, reads totalRows
+
+$billbee->orders()->setState(123, OrderState::PAID);
 ```
 
 ## Configuration
@@ -84,29 +93,49 @@ $verbose = $config->with(logRequests: true, logResponseBodies: true);
 
 Credentials are always redacted from log output.
 
-## Pagination
+## Iterating and paging
 
-Every list endpoint has an `all*()` sibling that walks pages lazily:
+`foreach` over an endpoint walks every page lazily, at constant memory, paced by
+the rate limiter:
 
 ```php
-foreach ($billbee->orders()->allOrders() as $order) {
-    // constant memory, automatically paced against the rate limit
+foreach ($billbee->orders() as $order) {
+    // fetches page by page as needed
+    if ($order->id === $target) {
+        break;   // stops here, no further requests
+    }
 }
 ```
 
-Or page manually when you need the control:
+When you need the paging metadata, ask for a single page:
 
 ```php
-$response = $billbee->orders()->getOrders($query);
+$page = $billbee->orders()->page();
 
-$response->paging->page;
-$response->paging->totalPages;
-$response->paging->hasMorePages();
+$page->paging->page;
+$page->paging->totalPages;
+$page->paging->totalRows;
+$page->paging->hasMorePages();
+
+foreach ($page as $order) {
+    // just this page
+}
 ```
+
+Other collection operations:
+
+```php
+$billbee->orders()->count();     // total rows, one request
+$billbee->orders()->first();     // first Order or null, one small request
+$billbee->orders()->toArray();   // eager: every page into memory
+```
+
+`toArray()` loads the entire collection, so prefer `foreach` for large result
+sets.
 
 ## Queries
 
-List endpoints take an immutable query object instead of a long parameter list:
+Filters are immutable query objects, applied with `where()`:
 
 ```php
 use BillbeeDe\BillbeeAPI\Query\OrderQuery;
@@ -117,13 +146,64 @@ $query = (new OrderQuery())
     ->orderStates(OrderState::PAID, OrderState::SHIPPED)
     ->pageSize(250);
 
-foreach ($billbee->orders()->allOrders($query) as $order) {
+foreach ($billbee->orders()->where($query) as $order) {
     // ...
 }
+
+$firstPage = $billbee->orders()->where($query)->page();
+```
+
+`where()` returns a new collection and leaves the original untouched, so a base
+query can be safely shared and specialised:
+
+```php
+$recent = $billbee->orders()->where($query);
+$paid   = $recent->where($query->orderStates(OrderState::PAID));
 ```
 
 Because queries are plain immutable values, they serialize cleanly into a queued
 job.
+
+## Nested collections
+
+Resources that hang off another resource are collections too:
+
+```php
+foreach ($billbee->customers()->addresses($customerId) as $address) {
+    // ...
+}
+
+foreach ($billbee->customers()->orders($customerId) as $order) {
+    // ...
+}
+```
+
+## Typed values
+
+Wire values that have a fixed set of options are native backed enums, so they are
+checked at the call site rather than at runtime:
+
+```php
+use BillbeeDe\BillbeeAPI\Type\OrderState;
+use BillbeeDe\BillbeeAPI\Type\PaymentType;
+
+$billbee->orders()->setState(123, OrderState::PAID);
+
+$order = $billbee->orders()->find(123);
+$order->paymentMethod === PaymentType::PAYPAL;
+```
+
+An unknown value from the API raises `SerializationException` rather than being
+silently coerced, so a schema change surfaces immediately.
+
+Fields backed by an open, changing vendor list stay strings, because a strict
+enum there would reject legitimate new values. Those expose a typed accessor
+that returns `null` when the value is not recognised:
+
+```php
+$order->seller->partner();        // ?Partner
+$order->seller->platform;         // the raw string, always present
+```
 
 ## Error handling
 
@@ -133,7 +213,7 @@ use BillbeeDe\BillbeeAPI\Exception\NotFoundException;
 use BillbeeDe\BillbeeAPI\Exception\RateLimitException;
 
 try {
-    $order = $billbee->orders()->getOrder(12345);
+    $order = $billbee->orders()->find(12345);
 } catch (NotFoundException) {
     // no such order
 } catch (RateLimitException $e) {
@@ -149,8 +229,8 @@ try {
 | `ApiException` | Billbee envelope reported a non-zero `ErrorCode` |
 | `AuthenticationException` | 401, 403 |
 | `NotFoundException` | 404 |
-| `RateLimitException` | 429 — carries `retryAfter` |
-| `ValidationException` | 400, 422 — carries `errors` |
+| `RateLimitException` | 429, carries `retryAfter` |
+| `ValidationException` | 400, 422, carries `errors` |
 | `ServerException` | 5xx |
 | `TransportException` | network failure |
 | `SerializationException` | malformed payload |
@@ -183,12 +263,12 @@ Signatures are compared with `hash_equals`, so verification is timing-safe.
 > its webhook signature format, so this implements the de-facto standard used by
 > GitHub, Stripe, and Shopify: `HMAC-SHA256(rawRequestBody, webhookSecret)`, sent
 > as hex or base64 with an optional `sha256=` prefix. If Billbee differs, adapt
-> `WebhookVerifier::expectedDigest()` — the rest of the class stays valid. Please
+> `WebhookVerifier::expectedDigest()`, the rest of the class stays valid. Please
 > open an issue if you confirm the real scheme.
 
 ## Testing your integration
 
-Inject any PSR-18 client — no network required:
+Inject any PSR-18 client, no network required:
 
 ```php
 use Http\Mock\Client as MockClient;
@@ -218,4 +298,4 @@ Fork the repository and open a pull request.
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+MIT, see [LICENSE](./LICENSE).

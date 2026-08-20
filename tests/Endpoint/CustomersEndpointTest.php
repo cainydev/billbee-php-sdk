@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace BillbeeDe\Tests\BillbeeAPI\Endpoint;
 
 use BillbeeDe\BillbeeAPI\Endpoint\CustomersEndpoint;
+use BillbeeDe\BillbeeAPI\Exception\NotFoundException;
 use BillbeeDe\BillbeeAPI\Http\ApiClient;
 use BillbeeDe\BillbeeAPI\Model\CreateCustomerRequest;
 use BillbeeDe\BillbeeAPI\Model\Customer;
 use BillbeeDe\BillbeeAPI\Model\CustomerAddress;
+use BillbeeDe\BillbeeAPI\Model\Order;
 use BillbeeDe\BillbeeAPI\Query\CustomerQuery;
 use BillbeeDe\BillbeeAPI\Serialization\SerializerFactory;
 use InvalidArgumentException;
@@ -29,11 +31,11 @@ final class CustomersEndpointTest extends TestCase
     }
 
     #[Test]
-    public function getCustomers(): void
+    public function page(): void
     {
         $this->transport->pushPage([['Id' => 1]], page: 1, totalPages: 1);
 
-        $response = $this->endpoint->getCustomers();
+        $response = $this->endpoint->page();
 
         $request = $this->transport->lastRequest();
         self::assertSame('GET', $request->method);
@@ -43,113 +45,157 @@ final class CustomersEndpointTest extends TestCase
     }
 
     #[Test]
-    public function allCustomersWalksEveryPage(): void
+    public function iteratingWalksEveryPage(): void
     {
         $this->transport
             ->pushPage([['Id' => 1]], page: 1, totalPages: 2)
             ->pushPage([['Id' => 2]], page: 2, totalPages: 2);
 
-        self::assertCount(2, iterator_to_array($this->endpoint->allCustomers(), false));
+        self::assertCount(2, iterator_to_array($this->endpoint, false));
     }
 
     #[Test]
-    public function getCustomer(): void
+    public function find(): void
     {
         $this->transport->pushEnvelope(['Id' => 42]);
 
-        $response = $this->endpoint->getCustomer(42);
+        $customer = $this->endpoint->find(42);
 
         self::assertSame('customers/42', $this->transport->lastRequest()->path);
-        self::assertInstanceOf(Customer::class, $response->data);
+        self::assertInstanceOf(Customer::class, $customer);
+        self::assertSame(42, $customer->id);
     }
 
     #[Test]
-    public function getCustomerAddresses(): void
+    public function findOrNullReturnsNullOnA404(): void
     {
+        $this->transport->pushNotFound();
+
+        self::assertNull($this->endpoint->findOrNull(42));
+    }
+
+    #[Test]
+    public function addressesIsALazyCollection(): void
+    {
+        $collection = $this->endpoint->addresses(42);
+
+        self::assertSame(0, $this->transport->requestCount());
+
         $this->transport->pushPage([['Id' => 1]], page: 1, totalPages: 1);
 
-        $response = $this->endpoint->getCustomerAddresses(42, (new CustomerQuery())->page(2)->pageSize(10));
+        $response = $collection->where((new CustomerQuery())->page(2)->pageSize(10))->page();
 
         $request = $this->transport->lastRequest();
+        self::assertSame('GET', $request->method);
         self::assertSame('customers/42/addresses', $request->path);
         self::assertSame(['page' => 2, 'pageSize' => 10], $request->query);
         self::assertNotEmpty($response->all());
     }
 
     #[Test]
-    public function getCustomerAddress(): void
+    public function addressesWalksEveryPage(): void
     {
-        $this->transport->pushEnvelope(['Id' => 9]);
+        $this->transport
+            ->pushPage([['Id' => 1]], page: 1, totalPages: 2)
+            ->pushPage([['Id' => 2]], page: 2, totalPages: 2);
 
-        $this->endpoint->getCustomerAddress(9);
+        $addresses = iterator_to_array($this->endpoint->addresses(42), false);
 
-        self::assertSame('customers/addresses/9', $this->transport->lastRequest()->path);
+        self::assertCount(2, $addresses);
     }
 
     #[Test]
-    public function getCustomerOrders(): void
+    public function findAddress(): void
     {
+        $this->transport->pushEnvelope(['Id' => 9]);
+
+        $address = $this->endpoint->findAddress(9);
+
+        self::assertSame('customers/addresses/9', $this->transport->lastRequest()->path);
+        self::assertSame(9, $address->id);
+    }
+
+    #[Test]
+    public function findAddressOrNullReturnsNullOnA404(): void
+    {
+        $this->transport->pushNotFound();
+
+        self::assertNull($this->endpoint->findAddressOrNull(9));
+    }
+
+    #[Test]
+    public function ordersIsALazyCollection(): void
+    {
+        $collection = $this->endpoint->orders(42);
+
+        self::assertSame(0, $this->transport->requestCount());
+
         $this->transport->pushPage([['BillBeeOrderId' => 1]], page: 1, totalPages: 1);
 
-        $response = $this->endpoint->getCustomerOrders(42);
+        $response = $collection->page();
 
         self::assertSame('customers/42/orders', $this->transport->lastRequest()->path);
         self::assertNotEmpty($response->all());
     }
 
     #[Test]
-    public function allCustomerOrdersWalksEveryPage(): void
+    public function ordersWalksEveryPage(): void
     {
         $this->transport
             ->pushPage([['BillBeeOrderId' => 1]], page: 1, totalPages: 2)
             ->pushPage([['BillBeeOrderId' => 2]], page: 2, totalPages: 2);
 
-        self::assertCount(2, iterator_to_array($this->endpoint->allCustomerOrders(42), false));
+        $orders = iterator_to_array($this->endpoint->orders(42), false);
+
+        self::assertCount(2, $orders);
     }
 
     #[Test]
-    public function createCustomer(): void
+    public function createReturnsTheModel(): void
     {
         $this->transport->pushEnvelope(['Id' => 1]);
 
-        $this->endpoint->createCustomer(new CreateCustomerRequest(new CustomerAddress()));
+        $customer = $this->endpoint->create(new CreateCustomerRequest(new CustomerAddress()));
 
         $request = $this->transport->lastRequest();
         self::assertSame('POST', $request->method);
         self::assertSame('customers', $request->path);
+        self::assertSame(1, $customer->id);
     }
 
     #[Test]
-    public function updateCustomer(): void
+    public function updateReturnsTheModel(): void
     {
         $this->transport->pushEnvelope(['Id' => 7]);
 
-        $this->endpoint->updateCustomer(new Customer(id: 7));
+        $customer = $this->endpoint->update(new Customer(id: 7));
 
         $request = $this->transport->lastRequest();
         self::assertSame('PUT', $request->method);
         self::assertSame('customers/7', $request->path);
+        self::assertSame(7, $customer->id);
     }
 
     #[Test]
-    public function updateCustomerRejectsAMissingId(): void
+    public function updateRejectsAMissingId(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        $this->endpoint->updateCustomer(new Customer());
+        $this->endpoint->update(new Customer());
     }
 
     #[Test]
-    public function patchAddress(): void
+    public function patchAddressReturnsTheModel(): void
     {
         $this->transport->pushEnvelope(['Id' => 3]);
 
-        $this->endpoint->patchAddress(3, ['Street' => 'Main']);
+        $address = $this->endpoint->patchAddress(3, ['Street' => 'Main']);
 
         $request = $this->transport->lastRequest();
         self::assertSame('PATCH', $request->method);
         self::assertSame('customers/addresses/3', $request->path);
         self::assertSame(['Street' => 'Main'], json_decode((string) $request->body, true));
+        self::assertSame(3, $address->id);
     }
 
     /**
@@ -158,10 +204,10 @@ final class CustomersEndpointTest extends TestCase
     public static function invalidIdCalls(): array
     {
         return [
-            'getCustomer' => [static fn (CustomersEndpoint $e): mixed => $e->getCustomer(0)],
-            'getCustomerAddresses' => [static fn (CustomersEndpoint $e): mixed => $e->getCustomerAddresses(0)],
-            'getCustomerAddress' => [static fn (CustomersEndpoint $e): mixed => $e->getCustomerAddress(-1)],
-            'getCustomerOrders' => [static fn (CustomersEndpoint $e): mixed => $e->getCustomerOrders(0)],
+            'find' => [static fn (CustomersEndpoint $e): mixed => $e->find(0)],
+            'addresses' => [static fn (CustomersEndpoint $e): mixed => $e->addresses(0)],
+            'findAddress' => [static fn (CustomersEndpoint $e): mixed => $e->findAddress(-1)],
+            'orders' => [static fn (CustomersEndpoint $e): mixed => $e->orders(0)],
         ];
     }
 

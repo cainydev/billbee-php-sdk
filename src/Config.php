@@ -68,10 +68,6 @@ final readonly class Config
             $merged[$key] = $value;
         }
 
-
-        // Each field is read back through a type-asserting helper so a wrongly
-        // typed override fails here, with a useful message, rather than as an
-        // opaque TypeError from the constructor.
         return new self(
             username: self::asString($merged, 'username'),
             apiPassword: self::asString($merged, 'apiPassword'),

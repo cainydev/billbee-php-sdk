@@ -33,7 +33,7 @@ abstract class Query
     }
 
     /**
-     * Clamped to 1..250 — Billbee errors on anything larger.
+     * Clamped to 1..250, because Billbee errors on anything larger.
      */
     public function pageSize(int $size): static
     {

@@ -15,7 +15,7 @@ enum OrderState: int
     case CLOSED = 7;
     case CANCELED = 8;
     case ARCHIVED = 9;
-    // CONST NOT_USED = 10;
+    /* 10 is unassigned in the Billbee API. */
     case DEMAND_NOTE = 11;
     case DEMAND_NOTE2 = 12;
     case PACKED = 13;

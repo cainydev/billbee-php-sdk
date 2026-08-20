@@ -15,7 +15,7 @@ use ReflectionNamedType;
  * Round-trips a model against its recorded wire fixture in BOTH directions.
  *
  * The fixtures are real Billbee payloads, so an assertion failure here means
- * the wire format changed — treat it as data corruption, not a stale test.
+ * the wire format changed. Treat it as data corruption, not a stale test.
  */
 abstract class SerializerTestCase extends TestCase
 {

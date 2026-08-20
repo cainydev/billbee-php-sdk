@@ -139,7 +139,6 @@ final class OrderQuery extends Query
             'shopId' => $this->shopIds,
             'orderStateId' => $this->orderStateIds,
             'tag' => $this->tags,
-            // v3 named the wire param minimumBillBeeOrderId; keep it.
             'minimumBillBeeOrderId' => $this->minimumOrderId,
             'modifiedAtMin' => self::date($this->modifiedAtMin),
             'modifiedAtMax' => self::date($this->modifiedAtMax),

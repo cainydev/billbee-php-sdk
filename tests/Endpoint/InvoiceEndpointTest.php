@@ -6,6 +6,7 @@ namespace BillbeeDe\Tests\BillbeeAPI\Endpoint;
 
 use BillbeeDe\BillbeeAPI\Endpoint\InvoiceEndpoint;
 use BillbeeDe\BillbeeAPI\Http\ApiClient;
+use BillbeeDe\BillbeeAPI\Model\Invoice;
 use BillbeeDe\BillbeeAPI\Query\InvoiceQuery;
 use BillbeeDe\BillbeeAPI\Serialization\SerializerFactory;
 use DateTimeImmutable;
@@ -25,11 +26,11 @@ final class InvoiceEndpointTest extends TestCase
     }
 
     #[Test]
-    public function getInvoicesWithDefaults(): void
+    public function pageWithDefaults(): void
     {
         $this->transport->pushPage([], page: 1, totalPages: 1);
 
-        $this->endpoint->getInvoices();
+        $this->endpoint->page();
 
         $request = $this->transport->lastRequest();
         self::assertSame('GET', $request->method);
@@ -38,11 +39,11 @@ final class InvoiceEndpointTest extends TestCase
     }
 
     #[Test]
-    public function getInvoicesWithEveryFilter(): void
+    public function whereAppliesEveryFilter(): void
     {
         $this->transport->pushPage([], page: 1, totalPages: 1);
 
-        $this->endpoint->getInvoices(
+        $this->endpoint->where(
             (new InvoiceQuery())
                 ->page(2)
                 ->pageSize(30)
@@ -54,7 +55,7 @@ final class InvoiceEndpointTest extends TestCase
                 ->minPayDate(new DateTimeImmutable('2020-02-01T00:00:00+00:00'))
                 ->maxPayDate(new DateTimeImmutable('2020-03-01T00:00:00+00:00'))
                 ->includePositions(),
-        );
+        )->page();
 
         self::assertSame([
             'page' => 2,
@@ -71,15 +72,14 @@ final class InvoiceEndpointTest extends TestCase
     }
 
     #[Test]
-    public function allInvoicesWalksEveryPage(): void
+    public function iteratingWalksEveryPage(): void
     {
         $this->transport
             ->pushPage([['BillbeeId' => 1]], page: 1, totalPages: 2)
             ->pushPage([['BillbeeId' => 2]], page: 2, totalPages: 2);
 
-        $invoices = iterator_to_array($this->endpoint->allInvoices(), false);
+        $invoices = iterator_to_array($this->endpoint, false);
 
         self::assertCount(2, $invoices);
-        self::assertNotEmpty($invoices);
     }
 }

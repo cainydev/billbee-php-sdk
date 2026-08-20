@@ -4,148 +4,131 @@ declare(strict_types=1);
 
 namespace BillbeeDe\BillbeeAPI\Endpoint;
 
-use BillbeeDe\BillbeeAPI\Http\ApiClient;
+use BillbeeDe\BillbeeAPI\Exception\NotFoundException;
 use BillbeeDe\BillbeeAPI\Model\CreateCustomerRequest;
 use BillbeeDe\BillbeeAPI\Model\Customer;
 use BillbeeDe\BillbeeAPI\Model\CustomerAddress;
-use BillbeeDe\BillbeeAPI\Model\Order;
 use BillbeeDe\BillbeeAPI\Query\CustomerQuery;
-use BillbeeDe\BillbeeAPI\Response\BillbeeResponse;
-use Generator;
+use BillbeeDe\BillbeeAPI\Query\Query;
 use InvalidArgumentException;
 
-final readonly class CustomersEndpoint
+/**
+ * @extends ResourceCollection<Customer>
+ */
+final class CustomersEndpoint extends ResourceCollection
 {
-    public function __construct(
-        private ApiClient $client,
-    ) {
-    }
-
-    /**
-     * @return BillbeeResponse<Customer>
-     */
-    public function getCustomers(?CustomerQuery $query = null): BillbeeResponse
+    protected function path(): string
     {
-        return $this->client->getList('customers', Customer::class, ($query ?? new CustomerQuery())->toArray());
+        return 'customers';
     }
 
-    /**
-     * @return Generator<int, Customer>
-     */
-    public function allCustomers(?CustomerQuery $query = null): Generator
+    protected function model(): string
     {
-        $query ??= new CustomerQuery();
+        return Customer::class;
+    }
 
-        return $this->client->paginate('customers', Customer::class, $query->toArray(), $query->getPageSize());
+    protected function defaultQuery(): Query
+    {
+        return new CustomerQuery();
     }
 
     /**
-     * @return BillbeeResponse<Customer>
+     * @throws NotFoundException when no customer has this id.
      */
-    public function getCustomer(int $id): BillbeeResponse
+    public function find(int $id): Customer
     {
         self::assertValidId($id);
 
-        return $this->client->get("customers/{$id}", Customer::class);
+        return self::unwrap($this->client->get("customers/{$id}", Customer::class), 'customer', $id);
     }
 
     /**
-     * @return BillbeeResponse<CustomerAddress>
+     * {@see self::find()} without the try/catch: null instead of a 404.
      */
-    public function getCustomerAddresses(int $id, ?CustomerQuery $query = null): BillbeeResponse
+    public function findOrNull(int $id): ?Customer
+    {
+        try {
+            return $this->find($id);
+        } catch (NotFoundException) {
+            return null;
+        }
+    }
+
+    /**
+     * This customer's addresses, as a lazy collection. Issues no request until
+     * iterated.
+     */
+    public function addresses(int $id): CustomerAddressCollection
     {
         self::assertValidId($id);
 
-        return $this->client->getList(
-            "customers/{$id}/addresses",
-            CustomerAddress::class,
-            ($query ?? new CustomerQuery())->toArray(),
+        return new CustomerAddressCollection($this->client, $id);
+    }
+
+    /**
+     * This customer's orders, as a lazy collection. Issues no request until
+     * iterated.
+     */
+    public function orders(int $id): CustomerOrderCollection
+    {
+        self::assertValidId($id);
+
+        return new CustomerOrderCollection($this->client, $id);
+    }
+
+    /**
+     * A single address, looked up by its own id rather than the customer's.
+     *
+     * @throws NotFoundException when no address has this id.
+     */
+    public function findAddress(int $addressId): CustomerAddress
+    {
+        self::assertValidId($addressId);
+
+        return self::unwrap(
+            $this->client->get("customers/addresses/{$addressId}", CustomerAddress::class),
+            'customer address',
+            $addressId,
         );
     }
 
-    /**
-     * @return Generator<int, CustomerAddress>
-     */
-    public function allCustomerAddresses(int $id, ?CustomerQuery $query = null): Generator
+    public function findAddressOrNull(int $addressId): ?CustomerAddress
     {
-        self::assertValidId($id);
-        $query ??= new CustomerQuery();
-
-        return $this->client->paginate(
-            "customers/{$id}/addresses",
-            CustomerAddress::class,
-            $query->toArray(),
-            $query->getPageSize(),
-        );
+        try {
+            return $this->findAddress($addressId);
+        } catch (NotFoundException) {
+            return null;
+        }
     }
 
-    /**
-     * @return BillbeeResponse<CustomerAddress>
-     */
-    public function getCustomerAddress(int $id): BillbeeResponse
+    public function create(CreateCustomerRequest $request): Customer
     {
-        self::assertValidId($id);
-
-        return $this->client->get("customers/addresses/{$id}", CustomerAddress::class);
+        return self::unwrap($this->client->post('customers', Customer::class, $request), 'customer');
     }
 
-    /**
-     * @return BillbeeResponse<Order>
-     */
-    public function getCustomerOrders(int $id, ?CustomerQuery $query = null): BillbeeResponse
-    {
-        self::assertValidId($id);
-
-        return $this->client->getList(
-            "customers/{$id}/orders",
-            Order::class,
-            ($query ?? new CustomerQuery())->toArray(),
-        );
-    }
-
-    /**
-     * @return Generator<int, Order>
-     */
-    public function allCustomerOrders(int $id, ?CustomerQuery $query = null): Generator
-    {
-        self::assertValidId($id);
-        $query ??= new CustomerQuery();
-
-        return $this->client->paginate(
-            "customers/{$id}/orders",
-            Order::class,
-            $query->toArray(),
-            $query->getPageSize(),
-        );
-    }
-
-    /**
-     * @return BillbeeResponse<Customer>
-     */
-    public function createCustomer(CreateCustomerRequest $request): BillbeeResponse
-    {
-        return $this->client->post('customers', Customer::class, $request);
-    }
-
-    /**
-     * @return BillbeeResponse<Customer>
-     */
-    public function updateCustomer(Customer $customer): BillbeeResponse
+    public function update(Customer $customer): Customer
     {
         if ($customer->id === null || $customer->id < 1) {
             throw new InvalidArgumentException('The customer must have a positive id to be updated.');
         }
 
-        return $this->client->put("customers/{$customer->id}", Customer::class, $customer);
+        return self::unwrap(
+            $this->client->put("customers/{$customer->id}", Customer::class, $customer),
+            'customer',
+            $customer->id,
+        );
     }
 
     /**
-     * @param array<string, mixed> $fields
-     * @return BillbeeResponse<CustomerAddress>
+     * @param array<string, mixed> $fields Field name => new value.
      */
-    public function patchAddress(int $addressId, array $fields): BillbeeResponse
+    public function patchAddress(int $addressId, array $fields): CustomerAddress
     {
-        return $this->client->patch("customers/addresses/{$addressId}", CustomerAddress::class, $fields);
+        return self::unwrap(
+            $this->client->patch("customers/addresses/{$addressId}", CustomerAddress::class, $fields),
+            'customer address',
+            $addressId,
+        );
     }
 
     private static function assertValidId(int $id): void

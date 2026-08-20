@@ -9,8 +9,9 @@ use BillbeeDe\BillbeeAPI\Endpoint\LayoutsEndpoint;
 use BillbeeDe\BillbeeAPI\Endpoint\ProductCustomFieldsEndpoint;
 use BillbeeDe\BillbeeAPI\Endpoint\ProvisioningEndpoint;
 use BillbeeDe\BillbeeAPI\Http\ApiClient;
+use BillbeeDe\BillbeeAPI\Model\CloudStorage;
 use BillbeeDe\BillbeeAPI\Model\CustomFieldDefinition;
-use BillbeeDe\BillbeeAPI\Model\TermsInfo;
+use BillbeeDe\BillbeeAPI\Model\Layout;
 use BillbeeDe\BillbeeAPI\Query\PageQuery;
 use BillbeeDe\BillbeeAPI\Serialization\SerializerFactory;
 use InvalidArgumentException;
@@ -33,51 +34,63 @@ final class SimpleEndpointsTest extends TestCase
     }
 
     #[Test]
-    public function getCloudStorages(): void
+    public function cloudStorages(): void
     {
         $this->transport->pushEnvelope([['Id' => 1, 'Name' => 'Dropbox']]);
 
-        $response = (new CloudStorageEndpoint($this->client))->getCloudStorages();
+        $storages = iterator_to_array(new CloudStorageEndpoint($this->client), false);
 
         $request = $this->transport->lastRequest();
         self::assertSame('GET', $request->method);
         self::assertSame('cloudstorages', $request->path);
-        self::assertNotEmpty($response->all());
+        self::assertCount(1, $storages);
     }
 
     #[Test]
-    public function getLayouts(): void
+    public function cloudStoragesIsLazy(): void
+    {
+        $storages = new CloudStorageEndpoint($this->client);
+
+        self::assertSame(0, $this->transport->requestCount());
+
+        $this->transport->pushEnvelope([['Id' => 1, 'Name' => 'Dropbox']]);
+        $storages->page();
+
+        self::assertSame(1, $this->transport->requestCount());
+    }
+
+    #[Test]
+    public function layouts(): void
     {
         $this->transport->pushEnvelope([['Id' => 1, 'Name' => 'Default']]);
 
-        $response = (new LayoutsEndpoint($this->client))->getLayouts();
+        $layouts = iterator_to_array(new LayoutsEndpoint($this->client), false);
 
         $request = $this->transport->lastRequest();
         self::assertSame('GET', $request->method);
         self::assertSame('layouts', $request->path);
-        self::assertNotEmpty($response->all());
+        self::assertCount(1, $layouts);
     }
 
     #[Test]
-    public function getTermsInfo(): void
+    public function termsInfoReturnsTheModel(): void
     {
         $this->transport->pushEnvelope(['LinkToTermsWebPage' => 'https://example.test/terms']);
 
-        $response = (new ProvisioningEndpoint($this->client))->getTermsInfo();
+        $info = (new ProvisioningEndpoint($this->client))->termsInfo();
 
         $request = $this->transport->lastRequest();
         self::assertSame('GET', $request->method);
         self::assertSame('automaticprovision/termsinfo', $request->path);
-        self::assertInstanceOf(TermsInfo::class, $response->data);
-        self::assertSame('https://example.test/terms', $response->data->termsWebPageLink);
+        self::assertSame('https://example.test/terms', $info->termsWebPageLink);
     }
 
     #[Test]
-    public function getCustomFieldDefinitions(): void
+    public function customFieldDefinitionsPage(): void
     {
         $this->transport->pushPage([['Id' => 1, 'Name' => 'Colour']], page: 1, totalPages: 1);
 
-        $response = (new ProductCustomFieldsEndpoint($this->client))->getCustomFieldDefinitions();
+        $response = (new ProductCustomFieldsEndpoint($this->client))->page();
 
         $request = $this->transport->lastRequest();
         self::assertSame('GET', $request->method);
@@ -87,47 +100,53 @@ final class SimpleEndpointsTest extends TestCase
     }
 
     #[Test]
-    public function getCustomFieldDefinitionsHonoursTheQuery(): void
+    public function customFieldDefinitionsHonourTheQuery(): void
     {
         $this->transport->pushPage([], page: 2, totalPages: 2);
 
         (new ProductCustomFieldsEndpoint($this->client))
-            ->getCustomFieldDefinitions((new PageQuery())->page(2)->pageSize(5));
+            ->where((new PageQuery())->page(2)->pageSize(5))
+            ->page();
 
         self::assertSame(['page' => 2, 'pageSize' => 5], $this->transport->lastRequest()->query);
     }
 
     #[Test]
-    public function allCustomFieldDefinitionsWalksEveryPage(): void
+    public function customFieldDefinitionsWalkEveryPage(): void
     {
         $this->transport
             ->pushPage([['Id' => 1, 'Name' => 'A']], page: 1, totalPages: 2)
             ->pushPage([['Id' => 2, 'Name' => 'B']], page: 2, totalPages: 2);
 
-        $definitions = iterator_to_array(
-            (new ProductCustomFieldsEndpoint($this->client))->allCustomFieldDefinitions(),
-            false,
-        );
+        $definitions = iterator_to_array(new ProductCustomFieldsEndpoint($this->client), false);
 
         self::assertCount(2, $definitions);
     }
 
     #[Test]
-    public function getCustomFieldDefinition(): void
+    public function findCustomFieldDefinition(): void
     {
         $this->transport->pushEnvelope(['Id' => 7, 'Name' => 'Size']);
 
-        $response = (new ProductCustomFieldsEndpoint($this->client))->getCustomFieldDefinition(7);
+        $definition = (new ProductCustomFieldsEndpoint($this->client))->find(7);
 
         self::assertSame('products/custom-fields/7', $this->transport->lastRequest()->path);
-        self::assertInstanceOf(CustomFieldDefinition::class, $response->data);
+        self::assertSame(7, $definition->id);
     }
 
     #[Test]
-    public function getCustomFieldDefinitionRejectsANonPositiveId(): void
+    public function findCustomFieldDefinitionOrNullReturnsNullOnA404(): void
+    {
+        $this->transport->pushNotFound();
+
+        self::assertNull((new ProductCustomFieldsEndpoint($this->client))->findOrNull(7));
+    }
+
+    #[Test]
+    public function findCustomFieldDefinitionRejectsANonPositiveId(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        (new ProductCustomFieldsEndpoint($this->client))->getCustomFieldDefinition(0);
+        (new ProductCustomFieldsEndpoint($this->client))->find(0);
     }
 }

@@ -23,8 +23,7 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
  *  - unix timestamps (int/numeric) seconds or milliseconds
  *  - empty string / null           -> null
  *
- * Anything else present but unparseable throws SerializationException — v3
- * silently returned null here and that hid real bugs.
+ * Anything else present but unparseable throws SerializationException.
  *
  * Always produces DateTimeImmutable. Serializes with DATE_ATOM.
  */
@@ -70,6 +69,9 @@ final class DateTimeNormalizer implements NormalizerInterface, DenormalizerInter
         return $data->format(is_string($format) ? $format : DateTimeInterface::ATOM);
     }
 
+    /**
+     * @param array<string, mixed> $context
+     */
     public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
     {
         return $data instanceof DateTimeInterface;
@@ -85,6 +87,9 @@ final class DateTimeNormalizer implements NormalizerInterface, DenormalizerInter
         return self::parse($data, is_string($path) ? $path : null);
     }
 
+    /**
+     * @param array<string, mixed> $context
+     */
     public function supportsDenormalization(mixed $data, string $type, ?string $format = null, array $context = []): bool
     {
         return is_a($type, DateTimeInterface::class, true)
@@ -106,6 +111,12 @@ final class DateTimeNormalizer implements NormalizerInterface, DenormalizerInter
 
     /**
      * Parse any Billbee-emitted date representation into a DateTimeImmutable.
+     *
+     * Accepted forms are the .NET shapes `/Date(1577934245000)/` and
+     * `/Date(1577934245000+0100)/`, a bare numeric epoch string, each format in
+     * self::FORMATS, and finally anything PHP's lenient constructor accepts.
+     * That last path is validated afterwards, because the constructor also
+     * accepts garbage.
      *
      * @throws SerializationException when a value is present but unparseable
      */
@@ -137,7 +148,6 @@ final class DateTimeNormalizer implements NormalizerInterface, DenormalizerInter
             return null;
         }
 
-        // .NET: /Date(1577934245000)/ or /Date(1577934245000+0100)/
         if (preg_match('#^/Date\((-?\d+)([+-]\d{4})?\)/$#', $value, $matches) === 1) {
             $date = self::fromTimestamp((int) $matches[1]);
 
@@ -148,7 +158,6 @@ final class DateTimeNormalizer implements NormalizerInterface, DenormalizerInter
             return $date;
         }
 
-        // Bare numeric string -> timestamp
         if (preg_match('/^-?\d{9,}$/', $value) === 1) {
             return self::fromTimestamp((int) $value);
         }
@@ -160,7 +169,7 @@ final class DateTimeNormalizer implements NormalizerInterface, DenormalizerInter
                 $errors = DateTimeImmutable::getLastErrors();
 
                 if ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0)) {
-                    // Date-only formats leave the current time-of-day in place.
+                    // A format without 'H' would otherwise inherit the current time-of-day.
                     if (!str_contains($candidate, 'H')) {
                         $parsed = $parsed->setTime(0, 0);
                     }
@@ -170,8 +179,6 @@ final class DateTimeNormalizer implements NormalizerInterface, DenormalizerInter
             }
         }
 
-        // Last resort: the lenient constructor, which understands things like
-        // "next monday" but also happily accepts garbage — so validate after.
         try {
             $parsed = new DateTimeImmutable($value);
         } catch (\Throwable $e) {
@@ -187,9 +194,12 @@ final class DateTimeNormalizer implements NormalizerInterface, DenormalizerInter
         return $parsed;
     }
 
+    /**
+     * A magnitude beyond 100_000_000_000 means .NET-style epoch milliseconds
+     * rather than seconds.
+     */
     private static function fromTimestamp(int $timestamp): DateTimeImmutable
     {
-        // Values with millisecond magnitude are .NET-style epoch millis.
         if (abs($timestamp) > 100_000_000_000) {
             $seconds = intdiv($timestamp, 1000);
             $millis = abs($timestamp % 1000);
