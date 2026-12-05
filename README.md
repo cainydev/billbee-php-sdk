@@ -93,6 +93,41 @@ $verbose = $config->with(logRequests: true, logResponseBodies: true);
 
 Credentials are always redacted from log output.
 
+### Retries and pacing
+
+Every attempt, retries included, passes through the rate limiter and the
+logger. Idempotent requests (GET, PUT, DELETE) are retried on 429, 5xx and
+network errors. POST and PATCH are retried only when a replay cannot duplicate a
+side effect: a 429, or a failure before the request was sent.
+
+Both retries and pacing wait by calling `sleep()`. That is fine for CLI
+commands. In a queue worker you usually want a 429 to fail fast so the job can be
+released instead of blocking the worker:
+
+```php
+$config = new Config(
+    username: 'username',
+    apiPassword: 'api-password',
+    apiKey: 'api-key',
+    retryPolicy: RetryPolicy::none(),   // one attempt, never sleeps to retry
+    requestsPerMinute: null,            // or a shared limiter, see below
+);
+
+// in the job
+try {
+    $billbee->products()->updateStock($stock);
+} catch (RateLimitException $e) {
+    $this->release($e->retryAfter ?? 60);
+}
+```
+
+The default limiter is an in-memory token bucket, so each process gets its own
+`requestsPerMinute` budget. To share one budget across several workers,
+implement `BillbeeDe\BillbeeAPI\Http\RateLimiter` (for example, backed by Redis)
+and pass it as `rateLimiter:`. It takes precedence over `requestsPerMinute`.
+`acquire()` returns the seconds to wait before sending, or it can throw to fail
+fast.
+
 ## Iterating and paging
 
 `foreach` over an endpoint walks every page lazily, at constant memory, paced by
@@ -205,6 +240,20 @@ $order->seller->partner();        // ?Partner
 $order->seller->platform;         // the raw string, always present
 ```
 
+## Stock updates
+
+```php
+use BillbeeDe\BillbeeAPI\Model\Stock;
+use BillbeeDe\BillbeeAPI\Type\ProductLookupBy;
+
+$product = $billbee->products()->find('ABC-1', ProductLookupBy::SKU);
+$billbee->products()->updateStock(Stock::adjust($product, -2, reason: 'Order 1001'));
+```
+
+`Stock::adjust()` derives `NewQuantity` from the product's loaded
+`stockCurrent`. Billbee applies `NewQuantity` as an absolute value, so refetch the
+product if its stock may have changed since you loaded it.
+
 ## Error handling
 
 ```php
@@ -217,7 +266,7 @@ try {
 } catch (NotFoundException) {
     // no such order
 } catch (RateLimitException $e) {
-    // only reached after retries are exhausted
+    // only reached after retries are exhausted, or at once with RetryPolicy::none()
     sleep($e->retryAfter ?? 60);
 } catch (BillbeeException $e) {
     report($e->getMessage(), $e->statusCode, $e->requestId);
