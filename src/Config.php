@@ -27,7 +27,7 @@ final readonly class Config
         public bool $logRequests = false,
         public bool $logResponseBodies = false,
         public LoggerInterface $logger = new NullLogger(),
-        public string $userAgent = 'cainy-billbee-php/4.0',
+        public string $userAgent = 'cainy-billbee-php/4.1',
         public ?string $webhookSecret = null,
         public ?RateLimiter $rateLimiter = null,
     ) {

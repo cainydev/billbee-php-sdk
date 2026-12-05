@@ -1,5 +1,24 @@
 # Changelog
 
+## v4.1.0
+
+### Fixed
+- **Retries now pass through pacing and logging on every attempt.** The default
+  middleware order was `UserAgent -> Logging -> RateLimit -> Retry`, so attempts 2
+  and later skipped the token bucket and produced no log records. It is now
+  `UserAgent -> Retry -> RateLimit -> Logging`.
+
+### Added
+- `RetryPolicy::none()`: a single attempt, never retried. Use it in queue workers
+  so a 429 throws `RateLimitException` at once instead of sleeping.
+- `RateLimiter` interface, implemented by `TokenBucket`, and a
+  `Config::$rateLimiter` option to share one rate limit across processes (e.g. via
+  Redis). It takes precedence over `requestsPerMinute`.
+- `Stock::adjust($product, $delta, $reason)`: builds a stock update from a
+  quantity delta.
+- `composer.json` now declares `"replace": {"cainy/billbee-api": "self.version"}`
+  for the package rename.
+
 ## v4.0.0
 
 A full modernization of the SDK. See [UPGRADING.md](./UPGRADING.md) for migration

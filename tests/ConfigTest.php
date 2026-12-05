@@ -33,7 +33,7 @@ final class ConfigTest extends TestCase
         self::assertSame(50, $config->requestsPerMinute);
         self::assertFalse($config->logRequests);
         self::assertFalse($config->logResponseBodies);
-        self::assertSame('cainy-billbee-php/4.0', $config->userAgent);
+        self::assertSame('cainy-billbee-php/4.1', $config->userAgent);
         self::assertInstanceOf(NullLogger::class, $config->logger);
         self::assertInstanceOf(RetryPolicy::class, $config->retryPolicy);
     }
@@ -77,7 +77,7 @@ final class ConfigTest extends TestCase
         self::assertSame('key', $updated->apiKey);
         self::assertSame('https://api.billbee.io/api/v1/', $updated->baseUrl);
         self::assertSame(50, $updated->requestsPerMinute);
-        self::assertSame('cainy-billbee-php/4.0', $updated->userAgent);
+        self::assertSame('cainy-billbee-php/4.1', $updated->userAgent);
     }
 
     #[Test]
