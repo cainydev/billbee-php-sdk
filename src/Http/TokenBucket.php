@@ -10,7 +10,7 @@ namespace BillbeeDe\BillbeeAPI\Http;
  *
  * Not readonly: the token count and refill timestamp are the whole point.
  */
-final class TokenBucket
+final class TokenBucket implements RateLimiter
 {
     private float $tokens;
 

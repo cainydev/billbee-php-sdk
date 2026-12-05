@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace BillbeeDe\BillbeeAPI;
 
 use BillbeeDe\BillbeeAPI\Exception\ConfigurationException;
+use BillbeeDe\BillbeeAPI\Http\RateLimiter;
 use BillbeeDe\BillbeeAPI\Http\RetryPolicy;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 final readonly class Config
 {
+    /**
+     * @param int|null $requestsPerMinute Size of the default per-process token bucket; null disables pacing.
+     * @param RateLimiter|null $rateLimiter Custom limiter (e.g. shared via Redis); takes precedence over $requestsPerMinute.
+     */
     public function __construct(
         public string $username,
         public string $apiPassword,
@@ -24,6 +29,7 @@ final readonly class Config
         public LoggerInterface $logger = new NullLogger(),
         public string $userAgent = 'cainy-billbee-php/4.0',
         public ?string $webhookSecret = null,
+        public ?RateLimiter $rateLimiter = null,
     ) {
         if ($this->requestsPerMinute !== null && $this->requestsPerMinute < 1) {
             throw new ConfigurationException(
@@ -81,6 +87,7 @@ final readonly class Config
             logger: self::asLogger($merged),
             userAgent: self::asString($merged, 'userAgent'),
             webhookSecret: self::asNullableString($merged, 'webhookSecret'),
+            rateLimiter: self::asRateLimiter($merged),
         );
     }
 
@@ -144,6 +151,18 @@ final readonly class Config
         return $value instanceof RetryPolicy
             ? $value
             : throw self::badType('retryPolicy', RetryPolicy::class, $value);
+    }
+
+    /** @param array<string, mixed> $values */
+    private static function asRateLimiter(array $values): ?RateLimiter
+    {
+        $value = $values['rateLimiter'] ?? null;
+
+        if ($value === null || $value instanceof RateLimiter) {
+            return $value;
+        }
+
+        throw self::badType('rateLimiter', RateLimiter::class . '|null', $value);
     }
 
     /** @param array<string, mixed> $values */

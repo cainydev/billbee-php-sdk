@@ -70,11 +70,14 @@ final readonly class Transport implements TransportInterface
             new RetryMiddleware($config->retryPolicy, $sleeper, $clock),
         ];
 
-        if ($config->requestsPerMinute !== null) {
-            $middleware[] = new RateLimitMiddleware(
-                TokenBucket::perMinute($config->requestsPerMinute, $clock),
-                $sleeper,
-            );
+        $limiter = $config->rateLimiter ?? (
+            $config->requestsPerMinute !== null
+                ? TokenBucket::perMinute($config->requestsPerMinute, $clock)
+                : null
+        );
+
+        if ($limiter !== null) {
+            $middleware[] = new RateLimitMiddleware($limiter, $sleeper);
         }
 
         if ($config->logRequests) {

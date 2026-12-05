@@ -7,6 +7,8 @@ namespace BillbeeDe\Tests\BillbeeAPI;
 use BillbeeDe\BillbeeAPI\Config;
 use BillbeeDe\BillbeeAPI\Exception\ConfigurationException;
 use BillbeeDe\BillbeeAPI\Http\RetryPolicy;
+use BillbeeDe\BillbeeAPI\Http\TokenBucket;
+use BillbeeDe\Tests\BillbeeAPI\Support\FakeClock;
 use BillbeeDe\Tests\BillbeeAPI\Support\CollectingLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -147,5 +149,19 @@ final class ConfigTest extends TestCase
     {
         self::assertFalse(property_exists(Config::class, 'dateTimeClass'));
         self::assertFalse(property_exists(Config::class, 'verifySSL'));
+    }
+
+    #[Test]
+    public function withCarriesARateLimiterAndRejectsTheWrongType(): void
+    {
+        $limiter = TokenBucket::perMinute(10, new FakeClock());
+        $config = $this->config()->with(rateLimiter: $limiter);
+
+        self::assertSame($limiter, $config->rateLimiter);
+        self::assertSame($limiter, $config->with(timeout: 5.0)->rateLimiter);
+        self::assertNull($this->config()->rateLimiter);
+
+        $this->expectException(ConfigurationException::class);
+        $this->config()->with(rateLimiter: 'redis');
     }
 }

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace BillbeeDe\BillbeeAPI\Http\Middleware;
 
 use BillbeeDe\BillbeeAPI\Contract\MiddlewareInterface;
+use BillbeeDe\BillbeeAPI\Http\RateLimiter;
 use BillbeeDe\BillbeeAPI\Http\Sleeper;
-use BillbeeDe\BillbeeAPI\Http\TokenBucket;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 
@@ -16,7 +16,7 @@ use Psr\Http\Message\ResponseInterface;
 final readonly class RateLimitMiddleware implements MiddlewareInterface
 {
     public function __construct(
-        private TokenBucket $bucket,
+        private RateLimiter $bucket,
         private Sleeper $sleeper,
     ) {
     }

@@ -6,6 +6,7 @@ namespace BillbeeDe\Tests\BillbeeAPI\Http;
 
 use BillbeeDe\BillbeeAPI\Config;
 use BillbeeDe\BillbeeAPI\Exception\RateLimitException;
+use BillbeeDe\BillbeeAPI\Http\RateLimiter;
 use BillbeeDe\BillbeeAPI\Http\Request;
 use BillbeeDe\BillbeeAPI\Http\RetryPolicy;
 use BillbeeDe\BillbeeAPI\Http\Transport;
@@ -67,6 +68,33 @@ final class MiddlewareOrderTest extends TestCase
     }
 
     #[Test]
+    public function everyRetryAttemptSpendsARateLimitToken(): void
+    {
+        $limiter = new class () implements RateLimiter {
+            public int $acquired = 0;
+
+            public function acquire(): float
+            {
+                ++$this->acquired;
+
+                return 0.0;
+            }
+        };
+
+        $this->client->addResponse(new Response(503));
+        $this->client->addResponse(new Response(503));
+        $this->client->addResponse(new Response(200, [], '{}'));
+
+        $this->transport(new Config(
+            'u', 'p', 'k',
+            retryPolicy: new RetryPolicy(maxAttempts: 3, jitter: false),
+            rateLimiter: $limiter,
+        ))->send(new Request('GET', 'orders'));
+
+        self::assertSame(3, $limiter->acquired);
+    }
+
+    #[Test]
     public function aRetryWaitsForTheTokenBucketToRefill(): void
     {
         // 1 request/minute: the retry must wait ~60s for a token, not go out at once.
@@ -80,6 +108,24 @@ final class MiddlewareOrderTest extends TestCase
         ))->send(new Request('GET', 'orders'));
 
         self::assertEqualsWithDelta(60.0, $this->sleeper->total(), 0.001);
+    }
+
+    #[Test]
+    public function aCustomRateLimiterReplacesTheDefaultBucket(): void
+    {
+        $limiter = new class () implements RateLimiter {
+            public function acquire(): float
+            {
+                return 7.0;
+            }
+        };
+
+        $this->client->addResponse(new Response(200, [], '{}'));
+
+        $this->transport(new Config('u', 'p', 'k', requestsPerMinute: 1, rateLimiter: $limiter))
+            ->send(new Request('GET', 'orders'));
+
+        self::assertSame([7.0], $this->sleeper->sleeps);
     }
 
     #[Test]
