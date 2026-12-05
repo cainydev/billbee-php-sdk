@@ -29,6 +29,9 @@
     "php-http/mock-client": "^1.6",
     "guzzlehttp/guzzle": "^7.8"
   },
+  "replace": {
+    "cainy/billbee-api": "self.version"
+  },
   "suggest": {
     "guzzlehttp/guzzle": "A PSR-18 HTTP client implementation (^7.8)",
     "symfony/http-client": "An alternative PSR-18 HTTP client implementation"
