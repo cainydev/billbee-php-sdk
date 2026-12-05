@@ -17,7 +17,8 @@ use Psr\Http\Message\ResponseInterface;
 use Throwable;
 
 /**
- * Innermost cross-cutting middleware, so every attempt is separately paced and logged.
+ * Sits outside the rate-limit and logging middleware, so every attempt is
+ * separately paced and logged.
  */
 final readonly class RetryMiddleware implements MiddlewareInterface
 {

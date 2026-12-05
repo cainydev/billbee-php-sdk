@@ -55,17 +55,20 @@ final readonly class Transport implements TransportInterface
     }
 
     /**
-     * Default order, outermost first: UserAgent -> Logging -> RateLimit -> Retry.
-     * Retry is innermost so every individual attempt gets logged and paced.
+     * Default order, outermost first: UserAgent -> Retry -> RateLimit -> Logging.
+     *
+     * Retry sits outside RateLimit and Logging so that every attempt, retries
+     * included, spends a rate-limit token and gets its own log records. Logging
+     * is innermost so the logged exchange is the one that went on the wire,
+     * without pacing delays mixed in.
      */
     public static function defaultStack(Config $config, Sleeper $sleeper, Clock $clock): MiddlewareStack
     {
         /** @var list<MiddlewareInterface> $middleware */
-        $middleware = [new UserAgentMiddleware($config->userAgent)];
-
-        if ($config->logRequests) {
-            $middleware[] = new LoggingMiddleware($config->logger, $config->logResponseBodies);
-        }
+        $middleware = [
+            new UserAgentMiddleware($config->userAgent),
+            new RetryMiddleware($config->retryPolicy, $sleeper, $clock),
+        ];
 
         if ($config->requestsPerMinute !== null) {
             $middleware[] = new RateLimitMiddleware(
@@ -74,7 +77,9 @@ final readonly class Transport implements TransportInterface
             );
         }
 
-        $middleware[] = new RetryMiddleware($config->retryPolicy, $sleeper, $clock);
+        if ($config->logRequests) {
+            $middleware[] = new LoggingMiddleware($config->logger, $config->logResponseBodies);
+        }
 
         return MiddlewareStack::fromArray($middleware);
     }
