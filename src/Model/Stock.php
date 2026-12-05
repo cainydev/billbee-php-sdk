@@ -30,4 +30,25 @@ final class Stock
             oldQuantity: $product->stockCurrent,
         );
     }
+
+    /**
+     * Stock update that changes the product's quantity by $delta, relative to
+     * the stockCurrent the Product was loaded with.
+     *
+     * Billbee applies NewQuantity as an absolute value, so this is
+     * read-then-write: refetch the product first if its stock may have moved
+     * since it was loaded.
+     */
+    public static function adjust(Product $product, float $delta, ?string $reason = null): Stock
+    {
+        $old = $product->stockCurrent ?? 0.0;
+
+        return new Stock(
+            sku: $product->sku,
+            reason: $reason,
+            oldQuantity: $old,
+            newQuantity: $old + $delta,
+            deltaQuantity: $delta,
+        );
+    }
 }
