@@ -23,11 +23,20 @@ final readonly class RetryPolicy
     }
 
     /**
-     * @param int $attempt 1-based number of the attempt that just failed.
+     * A single attempt, never retried. Use it where blocking in sleep() is
+     * unwanted, such as queue workers: a 429 surfaces at once as a
+     * RateLimitException whose retryAfter can drive the job's release delay.
      */
+    public static function none(): self
+    {
+        return new self(maxAttempts: 1);
+    }
+
     /**
      * A null $statusCode means nothing reached the server, so the request is
      * safe to repeat whenever it failed with a throwable.
+     *
+     * @param int $attempt 1-based number of the attempt that just failed.
      */
     public function shouldRetry(int $attempt, ?int $statusCode, ?Throwable $e): bool
     {

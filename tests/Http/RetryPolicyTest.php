@@ -121,4 +121,14 @@ final class RetryPolicyTest extends TestCase
 
         self::assertGreaterThan(1, count(array_unique($delays)), 'full jitter must not be constant');
     }
+
+    #[Test]
+    public function noneNeverRetries(): void
+    {
+        $policy = RetryPolicy::none();
+
+        self::assertSame(1, $policy->maxAttempts);
+        self::assertFalse($policy->shouldRetry(1, 429, null));
+        self::assertFalse($policy->shouldRetry(1, null, new RuntimeException('network')));
+    }
 }

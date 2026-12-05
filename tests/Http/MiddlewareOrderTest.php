@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BillbeeDe\Tests\BillbeeAPI\Http;
 
 use BillbeeDe\BillbeeAPI\Config;
+use BillbeeDe\BillbeeAPI\Exception\RateLimitException;
 use BillbeeDe\BillbeeAPI\Http\Request;
 use BillbeeDe\BillbeeAPI\Http\RetryPolicy;
 use BillbeeDe\BillbeeAPI\Http\Transport;
@@ -79,5 +80,22 @@ final class MiddlewareOrderTest extends TestCase
         ))->send(new Request('GET', 'orders'));
 
         self::assertEqualsWithDelta(60.0, $this->sleeper->total(), 0.001);
+    }
+
+    #[Test]
+    public function retryPolicyNoneThrowsOnTheFirst429WithoutSleeping(): void
+    {
+        $this->client->addResponse(new Response(429, ['Retry-After' => '12']));
+
+        try {
+            $this->transport(new Config('u', 'p', 'k', retryPolicy: RetryPolicy::none(), requestsPerMinute: null))
+                ->send(new Request('POST', 'products/updatestock', [], '{}'));
+            self::fail('expected RateLimitException');
+        } catch (RateLimitException $e) {
+            self::assertSame(12, $e->retryAfter);
+        }
+
+        self::assertSame([], $this->sleeper->sleeps);
+        self::assertCount(1, $this->client->getRequests());
     }
 }
